@@ -59,9 +59,23 @@ class SyncService {
     final errors = <String>[];
 
     try {
-      // ── Pull Todoist → Local ──────────────────────────────
-      final remoteTasks = await todoist.getTasks();
+      // ── Pull Projects & Tasks (with subtasks) Todoist → Local ──
+      final projects = await todoist.getProjects();
+      final projectNamesById = <String, String>{
+        for (final p in projects)
+          if (p['id'] != null && p['name'] != null)
+            p['id'].toString(): p['name'].toString(),
+      };
+
+      final (fetchOk, remoteTasks) = await todoist.getTasksWithStatus(
+        projectNamesById: projectNamesById,
+      );
+      final activeRemoteIds = <String>{};
+
       for (final remote in remoteTasks) {
+        if (remote.todoistId != null) {
+          activeRemoteIds.add(remote.todoistId!);
+        }
         try {
           await taskDao.upsertTask(TasksCompanion(
             id: Value('todoist_${remote.todoistId}'),
@@ -71,7 +85,11 @@ class SyncService {
             priority: Value(remote.priority),
             label: Value(remote.label),
             projectName: Value(remote.projectName),
-            isCompleted: const Value(false),
+            todoistProjectId: Value(remote.projectId),
+            parentId: Value(remote.parentId),
+            todoistParentId: Value(remote.todoistParentId),
+            sortOrder: Value(remote.sortOrder),
+            isCompleted: Value(remote.isCompleted),
             source: const Value('todoist'),
             todoistId: Value(remote.todoistId),
           ));
@@ -81,30 +99,66 @@ class SyncService {
         }
       }
 
-      // ── Push Local → Todoist ──────────────────────────────
-      final localTasks = await taskDao.getActiveTasks();
-      for (final local in localTasks) {
-        if (local.source == 'local' && local.todoistId == null) {
-          try {
-            final created = await todoist.createTask(
-              title: local.title,
-              description: local.description,
-              dueDate: local.dueDate,
-              priority: local.priority,
-              labels: local.label != null ? [local.label!] : [],
-            );
-            if (created?.todoistId != null) {
-              await taskDao.upsertTask(TasksCompanion(
-                id: Value(local.id),
-                title: Value(local.title),
-                todoistId: Value(created!.todoistId),
-                source: const Value('todoist'),
-              ));
-              pushed++;
-            }
-          } catch (e) {
-            errors.add('Failed to push task "${local.title}": $e');
+      // If Todoist fetch succeeded, mark locally active Todoist tasks missing from active remote as completed
+      if (fetchOk) {
+        final localActiveBeforePush = await taskDao.getActiveTasks();
+        for (final local in localActiveBeforePush) {
+          if (local.source == 'todoist' &&
+              local.todoistId != null &&
+              !activeRemoteIds.contains(local.todoistId)) {
+            await taskDao.completeTask(local.id);
+            updated++;
           }
+        }
+      }
+
+      // ── Push Local → Todoist (parents before subtasks) ───────
+      final localTasks = await taskDao.getActiveTasks();
+      final pendingLocal = localTasks
+          .where((l) => l.source == 'local' && l.todoistId == null)
+          .toList()
+        ..sort((a, b) {
+          final aHasParent = a.parentId != null ? 1 : 0;
+          final bHasParent = b.parentId != null ? 1 : 0;
+          return aHasParent.compareTo(bHasParent);
+        });
+
+      for (final local in pendingLocal) {
+        try {
+          String? remoteParentId = local.todoistParentId;
+          if ((remoteParentId == null || remoteParentId.isEmpty) &&
+              local.parentId != null) {
+            final parentRow = await taskDao.getTaskById(local.parentId!);
+            remoteParentId = parentRow?.todoistId;
+          }
+          final created = await todoist.createTask(
+            title: local.title,
+            description: local.description,
+            dueDate: local.dueDate,
+            priority: local.priority,
+            projectId: local.todoistProjectId,
+            parentId: remoteParentId,
+            labels: local.label != null ? [local.label!] : [],
+          );
+          if (created?.todoistId != null) {
+            await taskDao.upsertTask(TasksCompanion(
+              id: Value(local.id),
+              title: Value(local.title),
+              todoistId: Value(created!.todoistId),
+              todoistParentId: Value(remoteParentId),
+              todoistProjectId: Value(created.projectId ?? local.todoistProjectId),
+              projectName: Value(
+                (created.projectId != null
+                        ? projectNamesById[created.projectId!]
+                        : null) ??
+                    local.projectName,
+              ),
+              source: const Value('todoist'),
+            ));
+            pushed++;
+          }
+        } catch (e) {
+          errors.add('Failed to push task "${local.title}": $e');
         }
       }
     } catch (e) {

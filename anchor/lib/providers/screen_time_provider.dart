@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/services/focus_guard_service.dart';
 import '../core/services/usage_stats_service.dart';
 import '../data/local/database.dart';
 import '../data/local/tables/screen_time_table.dart';
@@ -27,8 +28,9 @@ final syncUsageStatsProvider = FutureProvider<int>((ref) async {
 
   if (stats.isEmpty) return 0;
 
-  // Get existing categories
+  // Get existing categories and detected game packages
   final categories = await dao.getAllCategories();
+  final guardGames = ref.read(focusGuardProvider).gamePackages;
 
   int syncedCount = 0;
   final db = ref.read(databaseProvider);
@@ -36,18 +38,23 @@ final syncUsageStatsProvider = FutureProvider<int>((ref) async {
   int gameTimeSeconds = 0;
 
   for (final stat in stats) {
-    // Skip very short usage (< 1 minute)
-    if (stat.totalMinutes < 1) continue;
+    // Skip tiny transient flashes (< 10 seconds)
+    if (stat.totalTimeInForegroundMs < 10000) continue;
 
-    // Skip system apps
+    // Skip OS background system daemons
     if (_isSystemApp(stat.packageName)) continue;
 
     // Get or infer category
     String? category = categories[stat.packageName];
+    final looksLikeGame = guardGames.contains(stat.packageName) ||
+        FocusGuardController.looksLikeGame(stat.packageName);
     if (category == null) {
-      category = getDefaultCategory(stat.packageName);
+      category = looksLikeGame ? 'Game' : getDefaultCategory(stat.packageName);
       // Save inferred category for next time
       await dao.setAppCategory(stat.packageName, category);
+    } else if (looksLikeGame && category != 'Game') {
+      category = 'Game';
+      await dao.setAppCategory(stat.packageName, 'Game');
     }
 
     if (category == 'Game') {
@@ -76,7 +83,7 @@ final syncUsageStatsProvider = FutureProvider<int>((ref) async {
         ScreenTimeSessionsCompanion(
           id: Value(sessionId),
           date: Value(todayStart),
-          appName: Value(getAppDisplayName(stat.packageName)),
+          appName: Value(stat.effectiveName),
           category: Value(category),
           startTime: Value(todayStart),
           endTime: Value(stat.lastTimeUsed ?? now),
@@ -118,6 +125,38 @@ final screenTimeByCategoryProvider = FutureProvider<Map<String, int>>((ref) asyn
   return dao.getTodayCategoryMinutes();
 });
 
+/// Today's total game time in minutes (including BGMI, CODM, Free Fire, and detected Android games).
+final todayGameMinutesProvider = FutureProvider<int>((ref) async {
+  await ref.watch(syncUsageStatsProvider.future);
+  final rawStats = await ref.watch(rawUsageStatsProvider.future);
+  final guardGames = ref.watch(focusGuardProvider.select((g) => g.gamePackages));
+  int gameMs = 0;
+  for (final s in rawStats) {
+    if (guardGames.contains(s.packageName) ||
+        getDefaultCategory(s.packageName) == 'Game' ||
+        FocusGuardController.looksLikeGame(s.packageName)) {
+      gameMs += s.totalTimeInForegroundMs;
+    }
+  }
+  return gameMs ~/ 60000;
+});
+
+/// Today's BGMI (`com.pubg.imobile`) screen time in minutes.
+final todayBgmiMinutesProvider = FutureProvider<int>((ref) async {
+  final rawStats = await ref.watch(rawUsageStatsProvider.future);
+  int bgmiMs = 0;
+  for (final s in rawStats) {
+    if (s.packageName == 'com.pubg.imobile' ||
+        s.packageName == 'com.pubg.krmobile' ||
+        s.packageName == 'com.tencent.ig' ||
+        s.packageName.toLowerCase().contains('pubg') ||
+        s.packageName.toLowerCase().contains('bgmi')) {
+      bgmiMs += s.totalTimeInForegroundMs;
+    }
+  }
+  return bgmiMs ~/ 60000;
+});
+
 /// Weekly screen time totals by day.
 final weeklyScreenTimeProvider = FutureProvider<Map<DateTime, int>>((ref) async {
   final dao = ref.watch(screenTimeDaoProvider);
@@ -140,6 +179,11 @@ final rawUsageStatsProvider = FutureProvider<List<AppUsageStat>>((ref) async {
 final usageStatsEnabledProvider = FutureProvider<bool>((ref) async {
   final usageStats = UsageStatsService();
   return usageStats.hasPermission();
+});
+
+/// Live macOS Screen Time source & Full Disk Access state.
+final macScreenTimeInfoProvider = FutureProvider<MacScreenTimeInfo>((ref) async {
+  return UsageStatsService().getMacScreenTimeInfo();
 });
 
 /// Check if a package is a system app that should be excluded.
@@ -180,6 +224,14 @@ bool _isSystemApp(String packageName) {
     'com.android.keychain',
     'com.android.defcontainer',
     'com.android.packageinstaller',
+    // macOS background UI daemons (not user apps)
+    'com.apple.loginwindow',
+    'com.apple.dock',
+    'com.apple.controlcenter',
+    'com.apple.notificationcenterui',
+    'com.apple.WindowManager',
+    'com.apple.SecurityAgent',
+    'com.apple.Spotlight',
   ];
 
   for (final prefix in systemPrefixes) {

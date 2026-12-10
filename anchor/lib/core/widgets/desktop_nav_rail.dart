@@ -4,106 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../design/anchor_theme.dart';
 
-/// A desktop side navigation rail custom-styled for Anchor's dark OLED look.
-///
-/// Uses the same iconography and active-state philosophy as the mobile floating
-/// nav, but laid out vertically with labels for pointer/tap targets.
-class DesktopNavRail extends StatelessWidget {
-  final List<DesktopNavItem> items;
-  final String currentPath;
-  final VoidCallback? onSettingsTap;
-  final double width;
-
-  const DesktopNavRail({
-    super.key,
-    required this.items,
-    required this.currentPath,
-    this.onSettingsTap,
-    this.width = 220,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      decoration: BoxDecoration(
-        color: AnchorTheme.backgroundDeep,
-        border: Border(
-          right: BorderSide(color: AnchorTheme.cardBorder, width: 1),
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
-          children: [
-            // Wordmark
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-              child: Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: AnchorTheme.accent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.anchor_rounded,
-                      color: AnchorTheme.onAccent,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    'ANCHOR',
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: AnchorTheme.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Nav items
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: items
-                      .map(
-                        (item) => _NavRailTile(
-                          item: item,
-                          isActive: currentPath == item.route,
-                          onTap: () => context.go(item.route),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ),
-            // Settings
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: _NavRailTile(
-                item: const DesktopNavItem(
-                  icon: Icons.settings_outlined,
-                  label: 'Settings',
-                  route: '/settings',
-                ),
-                isActive: currentPath == '/settings',
-                onTap: onSettingsTap ?? () => context.go('/settings'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Data class for a single desktop navigation item.
 class DesktopNavItem {
   final IconData icon;
@@ -115,6 +15,200 @@ class DesktopNavItem {
     required this.label,
     required this.route,
   });
+}
+
+/// Desktop side navigation rail custom-styled for Anchor's dark OLED obsidian UI.
+class DesktopNavRail extends StatelessWidget {
+  final List<DesktopNavItem> primaryItems;
+  final List<DesktopNavItem> secondaryItems;
+  final String currentPath;
+  final VoidCallback? onSettingsTap;
+  final double width;
+
+  const DesktopNavRail({
+    super.key,
+    required this.primaryItems,
+    this.secondaryItems = const [],
+    required this.currentPath,
+    this.onSettingsTap,
+    this.width = 236,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      decoration: const BoxDecoration(
+        color: AnchorTheme.backgroundDeep,
+        border: Border(
+          right: BorderSide(color: AnchorTheme.cardBorder, width: 1),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Brand wordmark
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              child: GestureDetector(
+                onTap: () => context.go('/'),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AnchorTheme.accent,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AnchorTheme.accent.withValues(alpha: 0.25),
+                              blurRadius: 12,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.anchor_rounded,
+                          color: AnchorTheme.onAccent,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'ANCHOR',
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.spaceGrotesk(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.5,
+                                color: AnchorTheme.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'STUDENT LIFE OS',
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.2,
+                                color: AnchorTheme.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Primary + Secondary nav lists
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _RailSectionLabel('DAILY RHYTHM'),
+                    const SizedBox(height: 6),
+                    ...primaryItems.map(
+                      (item) => _NavRailTile(
+                        item: item,
+                        isActive: currentPath == item.route,
+                        onTap: () => context.go(item.route),
+                      ),
+                    ),
+                    if (secondaryItems.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      _RailSectionLabel('TOOLS & INTEL'),
+                      const SizedBox(height: 6),
+                      ...secondaryItems.map(
+                        (item) => _NavRailTile(
+                          item: item,
+                          isActive: currentPath == item.route,
+                          onTap: () => context.go(item.route),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+            // Footer utility links
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: AnchorTheme.cardBorder, width: 1),
+                ),
+              ),
+              child: Column(
+                children: [
+                  _NavRailTile(
+                    item: const DesktopNavItem(
+                      icon: Icons.phone_android_rounded,
+                      label: 'SmarterPhone Mode',
+                      route: '/phone',
+                    ),
+                    isActive: currentPath == '/phone',
+                    onTap: () => context.go('/phone'),
+                  ),
+                  _NavRailTile(
+                    item: const DesktopNavItem(
+                      icon: Icons.widgets_outlined,
+                      label: 'Widgets & Wallpaper',
+                      route: '/widgets',
+                    ),
+                    isActive: currentPath == '/widgets' || currentPath == '/wallpaper',
+                    onTap: () => context.go('/widgets'),
+                  ),
+                  _NavRailTile(
+                    item: const DesktopNavItem(
+                      icon: Icons.settings_outlined,
+                      label: 'Settings',
+                      route: '/settings',
+                    ),
+                    isActive: currentPath == '/settings',
+                    onTap: onSettingsTap ?? () => context.go('/settings'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailSectionLabel extends StatelessWidget {
+  final String label;
+  const _RailSectionLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Text(
+        label,
+        style: GoogleFonts.inter(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.3,
+          color: AnchorTheme.textMuted,
+        ),
+      ),
+    );
+  }
 }
 
 class _NavRailTile extends StatefulWidget {
@@ -138,9 +232,14 @@ class _NavRailTileState extends State<_NavRailTile> {
   @override
   Widget build(BuildContext context) {
     final bgColor = widget.isActive
-        ? AnchorTheme.accent.withOpacity(0.1)
+        ? AnchorTheme.accent.withValues(alpha: 0.12)
         : _hovering
-            ? AnchorTheme.cardBg.withOpacity(0.6)
+            ? AnchorTheme.cardBg.withValues(alpha: 0.85)
+            : Colors.transparent;
+    final borderColor = widget.isActive
+        ? AnchorTheme.accent.withValues(alpha: 0.3)
+        : _hovering
+            ? AnchorTheme.cardBorder
             : Colors.transparent;
     final iconColor = widget.isActive
         ? AnchorTheme.accent
@@ -148,12 +247,13 @@ class _NavRailTileState extends State<_NavRailTile> {
             ? AnchorTheme.textPrimary
             : AnchorTheme.textMuted;
     final textColor = widget.isActive
-        ? AnchorTheme.accent
+        ? AnchorTheme.textPrimary
         : _hovering
             ? AnchorTheme.textPrimary
-            : AnchorTheme.textMuted;
+            : AnchorTheme.textSecondary;
 
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: GestureDetector(
@@ -162,25 +262,26 @@ class _NavRailTileState extends State<_NavRailTile> {
         child: AnimatedContainer(
           duration: 150.ms,
           curve: Curves.easeOut,
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: borderColor, width: 1),
           ),
           child: Row(
             children: [
-              Icon(widget.item.icon, size: 22, color: iconColor),
-              const SizedBox(width: 14),
+              Icon(widget.item.icon, size: 19, color: iconColor),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   widget.item.label,
                   style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight:
-                        widget.isActive ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 13.5,
+                    fontWeight: widget.isActive ? FontWeight.w600 : FontWeight.w500,
                     color: textColor,
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (widget.isActive)

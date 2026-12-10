@@ -10,15 +10,32 @@ part 'task_dao.g.dart';
 class TaskDao extends DatabaseAccessor<AnchorDatabase> with _$TaskDaoMixin {
   TaskDao(super.db);
 
-  /// Get all active (non-completed) tasks, ordered by priority then due date.
+  /// Get all active (non-completed) tasks, ordered by sortOrder, priority, then due date.
   Future<List<Task>> getActiveTasks() {
     return (select(tasks)
       ..where((t) => t.isCompleted.equals(false))
       ..orderBy([
+        (t) => OrderingTerm(expression: t.sortOrder, mode: OrderingMode.asc),
         (t) => OrderingTerm(expression: t.priority, mode: OrderingMode.asc),
         (t) => OrderingTerm(expression: t.dueDate, mode: OrderingMode.asc),
       ]))
         .get();
+  }
+
+  /// Get direct subtasks of [parentId].
+  Future<List<Task>> getSubtasks(String parentId) {
+    return (select(tasks)
+      ..where((t) => t.parentId.equals(parentId))
+      ..orderBy([
+        (t) => OrderingTerm(expression: t.sortOrder, mode: OrderingMode.asc),
+        (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
+      ]))
+        .get();
+  }
+
+  /// Find a single task by ID.
+  Future<Task?> getTaskById(String id) {
+    return (select(tasks)..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
   /// Get tasks due today.
@@ -116,6 +133,7 @@ class TaskDao extends DatabaseAccessor<AnchorDatabase> with _$TaskDaoMixin {
     return (select(tasks)
       ..where((t) => t.isCompleted.equals(false))
       ..orderBy([
+        (t) => OrderingTerm(expression: t.sortOrder, mode: OrderingMode.asc),
         (t) => OrderingTerm(expression: t.priority, mode: OrderingMode.asc),
         (t) => OrderingTerm(expression: t.dueDate, mode: OrderingMode.asc),
       ]))

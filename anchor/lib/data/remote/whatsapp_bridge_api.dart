@@ -310,7 +310,7 @@ class WhatsappBridgeApi {
         'https://wa.me/$phone${encoded.isNotEmpty ? '?text=$encoded' : ''}',
       );
       if (await canLaunchUrl(uri)) {
-        return launchUrl(uri, mode: LaunchMode.externalApplication);
+        return await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
       debugPrint('[WA Deeplink] Cannot launch WhatsApp URL');
       return false;
@@ -326,7 +326,7 @@ class WhatsappBridgeApi {
     try {
       final uri = Uri.parse(groupLink);
       if (await canLaunchUrl(uri)) {
-        return launchUrl(uri, mode: LaunchMode.externalApplication);
+        return await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
       debugPrint('[WA Deeplink] Cannot launch group link');
       return false;
@@ -341,10 +341,10 @@ class WhatsappBridgeApi {
     try {
       final uri = Uri.parse('whatsapp://');
       if (await canLaunchUrl(uri)) {
-        return launchUrl(uri, mode: LaunchMode.externalApplication);
+        return await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
       // Fallback to web
-      return launchUrl(
+      return await launchUrl(
         Uri.parse('https://web.whatsapp.com'),
         mode: LaunchMode.externalApplication,
       );

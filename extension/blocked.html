@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Blocked by Anchor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #ffffff;
+      color: #000000;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 460px;
+      width: 100%;
+      border: 2.5px solid #000000;
+      padding: 28px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      background: #000000;
+      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 6px 12px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 20px; margin: 0 0 10px; letter-spacing: 1px; }
+    p { font-size: 13px; color: #333333; line-height: 1.5; margin: 0 0 22px; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      border: 2px solid #000000;
+      margin-bottom: 10px;
+    }
+    .btn.primary { background: #000000; color: #ffffff; }
+    .btn.secondary { background: #ffffff; color: #000000; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge" id="badge">BLOCKED BY ANCHOR</div>
+    <h1 id="domainTitle">SITE LOCKED</h1>
+    <p id="detailText">This website is blocked by Anchor Focus Guard across your MacBook and phone.</p>
+    <button class="btn primary" id="backBtn">CLOSE DISTRACTION TAB</button>
+    <button class="btn secondary" id="unlockBtn">TEMPORARY 5 MIN PASS</button>
+  </div>
+  <script src="blocked.js"></script>
+</body>
+</html>

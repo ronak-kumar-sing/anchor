@@ -1,27 +1,59 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'core/constants/app_colors.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/constants/env_config.dart';
+import 'core/design/anchor_theme.dart';
 import 'core/permissions/permissions_provider.dart';
 import 'core/permissions/permissions_screen.dart';
 import 'core/router/app_router.dart';
+import 'core/services/cloud_sync_service.dart';
+import 'core/services/focus_guard_service.dart';
+import 'core/services/mcp_bridge_service.dart';
+import 'core/services/notification_feed_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/database.dart' show AppSettingsCompanion;
+import 'features/streak/services/widget_sync_service.dart';
+import 'modules/smarterphone/launcher_service.dart';
+import 'modules/smarterphone/smarterphone_models.dart';
 import 'providers/api_provider.dart';
 import 'providers/database_provider.dart';
-import 'features/streak/services/widget_sync_service.dart';
-import 'modules/whatsapp_digest/whatsapp_notification_service.dart';
 
 /// Anchor app widget.
-/// Shows permission screen on first launch, then the main app.
+/// Shows Android permissions onboarding when required, then launches the main router.
 class AnchorApp extends ConsumerWidget {
   const AnchorApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final permissionsAsync = ref.watch(permissionsGrantedProvider);
+    final noColorMode = ref.watch(
+      smarterPhoneProvider.select((s) => s.noColorMode),
+    );
+    final focusMonochrome = ref.watch(
+      focusGuardProvider.select((g) => g.isFocusMonochromeActive),
+    );
+    final effectiveMonochrome = noColorMode || focusMonochrome;
+
+    ref.listen<bool>(
+      smarterPhoneProvider.select((s) => s.noColorMode),
+      (_, next) {
+        final focusActive = ref.read(focusGuardProvider).isFocusMonochromeActive;
+        ref.read(focusGuardProvider.notifier).setAlwaysBwSynced(next);
+        LauncherService.instance.setSystemGrayscale(next || focusActive);
+      },
+    );
+    ref.listen<bool>(
+      focusGuardProvider.select((g) => g.isFocusMonochromeActive),
+      (_, next) {
+        final alwaysBw = ref.read(smarterPhoneProvider).noColorMode;
+        LauncherService.instance.setSystemGrayscale(alwaysBw || next);
+      },
+    );
+
+    Widget applyNoColor(Widget child) => effectiveMonochrome
+        ? ColorFiltered(colorFilter: kGrayscaleColorFilter, child: child)
+        : child;
 
     return MaterialApp(
       title: 'Anchor',
@@ -36,27 +68,33 @@ class AnchorApp extends ConsumerWidget {
                 debugShowCheckedModeBanner: false,
                 theme: AppTheme.darkTheme,
                 routerConfig: appRouter,
+                builder: (context, child) =>
+                    applyNoColor(child ?? const SizedBox.shrink()),
               ),
             );
           }
-          return PermissionsScreen(
+          return applyNoColor(
+            PermissionsScreen(
+              onPermissionsGranted: () {
+                ref.invalidate(permissionsGrantedProvider);
+              },
+            ),
+          );
+        },
+        loading: () => applyNoColor(const _LoadingScreen()),
+        error: (e, s) => applyNoColor(
+          PermissionsScreen(
             onPermissionsGranted: () {
               ref.invalidate(permissionsGrantedProvider);
             },
-          );
-        },
-        loading: () => const _LoadingScreen(),
-        error: (e, s) => PermissionsScreen(
-          onPermissionsGranted: () {
-            ref.invalidate(permissionsGrantedProvider);
-          },
+          ),
         ),
       ),
     );
   }
 }
 
-/// Initializes APIs from saved settings and starts the WhatsApp bridge.
+/// Initializes APIs from saved settings and starts notification listeners.
 class _ApiInitializer extends ConsumerStatefulWidget {
   final Widget child;
   const _ApiInitializer({required this.child});
@@ -73,34 +111,33 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
   }
 
   Future<void> _initApis() async {
-    // Load .env file first
     await EnvConfig.load();
 
-    // Load settings from DB
     final dao = ref.read(settingsDaoProvider);
     final settings = await dao.getSettings();
 
     final todoistApi = ref.read(todoistApiProvider);
     final geminiApi = ref.read(geminiApiProvider);
 
-    // Configure Todoist
-    final todoistToken = settings.todoistApiToken ?? EnvConfig.todoistApiToken ?? '';
+    final todoistToken =
+        settings.todoistApiToken ?? EnvConfig.todoistApiToken ?? '';
     if (todoistToken.isNotEmpty) {
       todoistApi.setToken(todoistToken);
     }
 
-    // Configure Gemini
     final geminiKey = settings.geminiApiKey ?? EnvConfig.geminiApiKey ?? '';
     if (geminiKey.isNotEmpty) {
       geminiApi.setApiKey(geminiKey);
     }
 
-    // Configure Gemini model
     geminiApi.setModel(settings.geminiModel);
 
-    // Auto-save .env values to DB if DB is still empty
-    final needsSave = (settings.todoistApiToken == null || settings.todoistApiToken!.isEmpty)
-        && EnvConfig.todoistApiToken != null;
+    // Initialize local AI coordinator (scans installed GGUFs & probes Ollama).
+    await ref.read(localAiServiceProvider).initialize();
+
+    final needsSave = (settings.todoistApiToken == null ||
+            settings.todoistApiToken!.isEmpty) &&
+        EnvConfig.todoistApiToken != null;
     if (needsSave) {
       await dao.updateSettings(AppSettingsCompanion(
         todoistApiToken: Value(EnvConfig.todoistApiToken ?? ''),
@@ -110,16 +147,30 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
       ));
     }
 
-    // Initialize WhatsApp Notification reader
-    final whatsappDao = ref.read(whatsappDaoProvider);
-    await WhatsappNotificationService.init(whatsappDao);
-    debugPrint('[App] WhatsApp Notification Reader Initialized');
+    await ref.read(notificationFeedProvider.notifier).ensureListening();
+    debugPrint('[App] Notification & WhatsApp Feed Initialized');
+
+    final prefs = await SharedPreferences.getInstance();
+    final noColor = prefs.getBool('sp_no_color_mode') ?? false;
+    final focusBw = (prefs.getBool('fg_focus_session_active') ?? false) &&
+        (prefs.getBool('fg_focus_bw') ?? true);
+    if (noColor || focusBw) {
+      await LauncherService.instance.setSystemGrayscale(true);
+    }
+    final retroEnabled = prefs.getBool('sp_retro_mode') ?? false;
+    final status = await LauncherService.instance.getSystemStatus();
+    // Connect and sync Mac <-> Android data + API keys in background
+    ref.read(cloudSyncProvider.notifier).syncNow(silent: true);
+    if (mounted && (retroEnabled || status.isDefaultLauncher)) {
+      appRouter.go(Routes.smarterPhone);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Reactively monitor and sync streak/task data changes to native OS widgets
     ref.watch(widgetSyncProvider);
+    ref.watch(cloudSyncProvider);
+    ref.watch(mcpBridgeProvider);
     return widget.child;
   }
 }
@@ -130,51 +181,47 @@ class _LoadingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AnchorTheme.background,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(12),
+                color: AnchorTheme.accent,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: AnchorTheme.accent.withValues(alpha: 0.25),
+                    blurRadius: 20,
+                  ),
+                ],
               ),
               child: const Icon(
-                Icons.anchor,
-                color: AppColors.background,
+                Icons.anchor_rounded,
+                color: AnchorTheme.onAccent,
                 size: 28,
               ),
             ),
-            const SizedBox(height: 24),
-            const Text(
+            const SizedBox(height: 22),
+            Text(
               'ANCHOR',
-              style: TextStyle(
-                fontFamily: 'Plus Jakarta Sans',
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 4,
-                color: AppColors.textPrimary,
-              ),
+              style: AnchorTheme.display(20, letterSpacing: 4),
             ),
-            const SizedBox(height: 8),
-            const Text(
+            const SizedBox(height: 6),
+            Text(
               'Your Life. Owned.',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 13,
-                color: AppColors.textMuted,
-              ),
+              style: AnchorTheme.body(13, color: AnchorTheme.textMuted),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
             const SizedBox(
-              width: 24,
-              height: 24,
+              width: 22,
+              height: 22,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.primary,
+                color: AnchorTheme.accent,
               ),
             ),
           ],

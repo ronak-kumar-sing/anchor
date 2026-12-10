@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Anchor Focus Guard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 310px;
+      background: #ffffff;
+      color: #000000;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #000000;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+    .title { font-weight: 700; font-size: 13px; letter-spacing: 1.5px; }
+    .status { font-size: 10px; padding: 2px 6px; border: 1.5px solid #000000; }
+    .site-box {
+      border: 1.5px solid #000000;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .label { font-size: 10px; color: #555555; margin-bottom: 4px; }
+    .host { font-weight: 700; font-size: 13px; word-break: break-all; }
+    .row-btn {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px;
+      border: 1.5px solid #000000;
+      background: #ffffff;
+      color: #000000;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .row-btn.active { background: #000000; color: #ffffff; }
+    .tasks {
+      margin-top: 8px;
+      border-top: 1px dotted #000000;
+      padding-top: 8px;
+      font-size: 11px;
+      color: #333333;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">ANCHOR GUARD</span>
+    <span class="status" id="connStatus">SYNCING...</span>
+  </div>
+  <div class="site-box">
+    <div class="label">CURRENT WEBSITE</div>
+    <div class="host" id="currentHost">—</div>
+  </div>
+  <button class="row-btn" id="blockSiteBtn"><span>Block This Site</span><span id="blockTag">ALLOW</span></button>
+  <button class="row-btn" id="blackSiteBtn"><span>Black Site (Auto B&amp;W)</span><span id="blackTag">OFF</span></button>
+  <button class="row-btn" id="focusBtn"><span>Focus Mode (B&amp;W)</span><span id="focusTag">OFF</span></button>
+  <button class="row-btn" id="alwaysBwBtn"><span>Always Black &amp; White</span><span id="alwaysBwTag">OFF</span></button>
+  <div class="tasks" id="tasksNote">Open Anchor on your MacBook to sync changes across devices.</div>
+  <script src="popup.js"></script>
+</body>
+</html>

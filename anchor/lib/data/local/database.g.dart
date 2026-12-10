@@ -91,6 +91,40 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _parentIdMeta = const VerificationMeta(
+    'parentId',
+  );
+  @override
+  late final GeneratedColumn<String> parentId = GeneratedColumn<String>(
+    'parent_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _todoistParentIdMeta = const VerificationMeta(
+    'todoistParentId',
+  );
+  @override
+  late final GeneratedColumn<String> todoistParentId = GeneratedColumn<String>(
+    'todoist_parent_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _isCompletedMeta = const VerificationMeta(
     'isCompleted',
   );
@@ -187,6 +221,9 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     label,
     projectName,
     todoistProjectId,
+    parentId,
+    todoistParentId,
+    sortOrder,
     isCompleted,
     completedAt,
     createdAt,
@@ -262,6 +299,33 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         todoistProjectId.isAcceptableOrUnknown(
           data['todoist_project_id']!,
           _todoistProjectIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('parent_id')) {
+      context.handle(
+        _parentIdMeta,
+        parentId.isAcceptableOrUnknown(
+          data['parent_id']!,
+          _parentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('todoist_parent_id')) {
+      context.handle(
+        _todoistParentIdMeta,
+        todoistParentId.isAcceptableOrUnknown(
+          data['todoist_parent_id']!,
+          _todoistParentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(
+          data['sort_order']!,
+          _sortOrderMeta,
         ),
       );
     }
@@ -360,6 +424,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.string,
         data['${effectivePrefix}todoist_project_id'],
       ),
+      parentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_id'],
+      ),
+      todoistParentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}todoist_parent_id'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
       isCompleted: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_completed'],
@@ -422,6 +498,15 @@ class Task extends DataClass implements Insertable<Task> {
   /// Todoist project ID (for syncing).
   final String? todoistProjectId;
 
+  /// Parent task ID (`todoist_<parent>` or local ID) for subtasks.
+  final String? parentId;
+
+  /// Remote Todoist parent task ID (for pushing subtasks).
+  final String? todoistParentId;
+
+  /// Display order within parent or project (`child_order` from Todoist).
+  final int sortOrder;
+
   /// Whether the task is completed.
   final bool isCompleted;
 
@@ -451,6 +536,9 @@ class Task extends DataClass implements Insertable<Task> {
     this.label,
     this.projectName,
     this.todoistProjectId,
+    this.parentId,
+    this.todoistParentId,
+    required this.sortOrder,
     required this.isCompleted,
     this.completedAt,
     required this.createdAt,
@@ -480,6 +568,13 @@ class Task extends DataClass implements Insertable<Task> {
     if (!nullToAbsent || todoistProjectId != null) {
       map['todoist_project_id'] = Variable<String>(todoistProjectId);
     }
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<String>(parentId);
+    }
+    if (!nullToAbsent || todoistParentId != null) {
+      map['todoist_parent_id'] = Variable<String>(todoistParentId);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
     map['is_completed'] = Variable<bool>(isCompleted);
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
@@ -516,6 +611,13 @@ class Task extends DataClass implements Insertable<Task> {
       todoistProjectId: todoistProjectId == null && nullToAbsent
           ? const Value.absent()
           : Value(todoistProjectId),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
+      todoistParentId: todoistParentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(todoistParentId),
+      sortOrder: Value(sortOrder),
       isCompleted: Value(isCompleted),
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
@@ -546,6 +648,9 @@ class Task extends DataClass implements Insertable<Task> {
       label: serializer.fromJson<String?>(json['label']),
       projectName: serializer.fromJson<String?>(json['projectName']),
       todoistProjectId: serializer.fromJson<String?>(json['todoistProjectId']),
+      parentId: serializer.fromJson<String?>(json['parentId']),
+      todoistParentId: serializer.fromJson<String?>(json['todoistParentId']),
+      sortOrder: serializer.fromJson<int?>(json['sortOrder']) ?? 0,
       isCompleted: serializer.fromJson<bool>(json['isCompleted']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -569,6 +674,9 @@ class Task extends DataClass implements Insertable<Task> {
       'label': serializer.toJson<String?>(label),
       'projectName': serializer.toJson<String?>(projectName),
       'todoistProjectId': serializer.toJson<String?>(todoistProjectId),
+      'parentId': serializer.toJson<String?>(parentId),
+      'todoistParentId': serializer.toJson<String?>(todoistParentId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
       'isCompleted': serializer.toJson<bool>(isCompleted),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -588,6 +696,9 @@ class Task extends DataClass implements Insertable<Task> {
     Value<String?> label = const Value.absent(),
     Value<String?> projectName = const Value.absent(),
     Value<String?> todoistProjectId = const Value.absent(),
+    Value<String?> parentId = const Value.absent(),
+    Value<String?> todoistParentId = const Value.absent(),
+    int? sortOrder,
     bool? isCompleted,
     Value<DateTime?> completedAt = const Value.absent(),
     DateTime? createdAt,
@@ -606,6 +717,11 @@ class Task extends DataClass implements Insertable<Task> {
     todoistProjectId: todoistProjectId.present
         ? todoistProjectId.value
         : this.todoistProjectId,
+    parentId: parentId.present ? parentId.value : this.parentId,
+    todoistParentId: todoistParentId.present
+        ? todoistParentId.value
+        : this.todoistParentId,
+    sortOrder: sortOrder ?? this.sortOrder,
     isCompleted: isCompleted ?? this.isCompleted,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
     createdAt: createdAt ?? this.createdAt,
@@ -632,6 +748,11 @@ class Task extends DataClass implements Insertable<Task> {
       todoistProjectId: data.todoistProjectId.present
           ? data.todoistProjectId.value
           : this.todoistProjectId,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      todoistParentId: data.todoistParentId.present
+          ? data.todoistParentId.value
+          : this.todoistParentId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       isCompleted: data.isCompleted.present
           ? data.isCompleted.value
           : this.isCompleted,
@@ -661,6 +782,9 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('label: $label, ')
           ..write('projectName: $projectName, ')
           ..write('todoistProjectId: $todoistProjectId, ')
+          ..write('parentId: $parentId, ')
+          ..write('todoistParentId: $todoistParentId, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('isCompleted: $isCompleted, ')
           ..write('completedAt: $completedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -682,6 +806,9 @@ class Task extends DataClass implements Insertable<Task> {
     label,
     projectName,
     todoistProjectId,
+    parentId,
+    todoistParentId,
+    sortOrder,
     isCompleted,
     completedAt,
     createdAt,
@@ -702,6 +829,9 @@ class Task extends DataClass implements Insertable<Task> {
           other.label == this.label &&
           other.projectName == this.projectName &&
           other.todoistProjectId == this.todoistProjectId &&
+          other.parentId == this.parentId &&
+          other.todoistParentId == this.todoistParentId &&
+          other.sortOrder == this.sortOrder &&
           other.isCompleted == this.isCompleted &&
           other.completedAt == this.completedAt &&
           other.createdAt == this.createdAt &&
@@ -720,6 +850,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<String?> label;
   final Value<String?> projectName;
   final Value<String?> todoistProjectId;
+  final Value<String?> parentId;
+  final Value<String?> todoistParentId;
+  final Value<int> sortOrder;
   final Value<bool> isCompleted;
   final Value<DateTime?> completedAt;
   final Value<DateTime> createdAt;
@@ -737,6 +870,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.label = const Value.absent(),
     this.projectName = const Value.absent(),
     this.todoistProjectId = const Value.absent(),
+    this.parentId = const Value.absent(),
+    this.todoistParentId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.isCompleted = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -755,6 +891,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.label = const Value.absent(),
     this.projectName = const Value.absent(),
     this.todoistProjectId = const Value.absent(),
+    this.parentId = const Value.absent(),
+    this.todoistParentId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.isCompleted = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -774,6 +913,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<String>? label,
     Expression<String>? projectName,
     Expression<String>? todoistProjectId,
+    Expression<String>? parentId,
+    Expression<String>? todoistParentId,
+    Expression<int>? sortOrder,
     Expression<bool>? isCompleted,
     Expression<DateTime>? completedAt,
     Expression<DateTime>? createdAt,
@@ -792,6 +934,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (label != null) 'label': label,
       if (projectName != null) 'project_name': projectName,
       if (todoistProjectId != null) 'todoist_project_id': todoistProjectId,
+      if (parentId != null) 'parent_id': parentId,
+      if (todoistParentId != null) 'todoist_parent_id': todoistParentId,
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (isCompleted != null) 'is_completed': isCompleted,
       if (completedAt != null) 'completed_at': completedAt,
       if (createdAt != null) 'created_at': createdAt,
@@ -812,6 +957,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<String?>? label,
     Value<String?>? projectName,
     Value<String?>? todoistProjectId,
+    Value<String?>? parentId,
+    Value<String?>? todoistParentId,
+    Value<int>? sortOrder,
     Value<bool>? isCompleted,
     Value<DateTime?>? completedAt,
     Value<DateTime>? createdAt,
@@ -830,6 +978,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
       label: label ?? this.label,
       projectName: projectName ?? this.projectName,
       todoistProjectId: todoistProjectId ?? this.todoistProjectId,
+      parentId: parentId ?? this.parentId,
+      todoistParentId: todoistParentId ?? this.todoistParentId,
+      sortOrder: sortOrder ?? this.sortOrder,
       isCompleted: isCompleted ?? this.isCompleted,
       completedAt: completedAt ?? this.completedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -867,6 +1018,15 @@ class TasksCompanion extends UpdateCompanion<Task> {
     }
     if (todoistProjectId.present) {
       map['todoist_project_id'] = Variable<String>(todoistProjectId.value);
+    }
+    if (parentId.present) {
+      map['parent_id'] = Variable<String>(parentId.value);
+    }
+    if (todoistParentId.present) {
+      map['todoist_parent_id'] = Variable<String>(todoistParentId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
     }
     if (isCompleted.present) {
       map['is_completed'] = Variable<bool>(isCompleted.value);
@@ -906,6 +1066,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('label: $label, ')
           ..write('projectName: $projectName, ')
           ..write('todoistProjectId: $todoistProjectId, ')
+          ..write('parentId: $parentId, ')
+          ..write('todoistParentId: $todoistParentId, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('isCompleted: $isCompleted, ')
           ..write('completedAt: $completedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -7205,6 +7368,9 @@ typedef $$TasksTableCreateCompanionBuilder =
       Value<String?> label,
       Value<String?> projectName,
       Value<String?> todoistProjectId,
+      Value<String?> parentId,
+      Value<String?> todoistParentId,
+      Value<int> sortOrder,
       Value<bool> isCompleted,
       Value<DateTime?> completedAt,
       Value<DateTime> createdAt,
@@ -7224,6 +7390,9 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<String?> label,
       Value<String?> projectName,
       Value<String?> todoistProjectId,
+      Value<String?> parentId,
+      Value<String?> todoistParentId,
+      Value<int> sortOrder,
       Value<bool> isCompleted,
       Value<DateTime?> completedAt,
       Value<DateTime> createdAt,
@@ -7280,6 +7449,21 @@ class $$TasksTableFilterComposer
 
   ColumnFilters<String> get todoistProjectId => $composableBuilder(
     column: $table.todoistProjectId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentId => $composableBuilder(
+    column: $table.parentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get todoistParentId => $composableBuilder(
+    column: $table.todoistParentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7368,6 +7552,21 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get parentId => $composableBuilder(
+    column: $table.parentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get todoistParentId => $composableBuilder(
+    column: $table.todoistParentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isCompleted => $composableBuilder(
     column: $table.isCompleted,
     builder: (column) => ColumnOrderings(column),
@@ -7443,6 +7642,21 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get parentId => $composableBuilder(
+    column: $table.parentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get todoistParentId => $composableBuilder(
+    column: $table.todoistParentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get isCompleted => $composableBuilder(
     column: $table.isCompleted,
     builder: (column) => column,
@@ -7509,6 +7723,9 @@ class $$TasksTableTableManager
                 Value<String?> label = const Value.absent(),
                 Value<String?> projectName = const Value.absent(),
                 Value<String?> todoistProjectId = const Value.absent(),
+                Value<String?> parentId = const Value.absent(),
+                Value<String?> todoistParentId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 Value<bool> isCompleted = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -7526,6 +7743,9 @@ class $$TasksTableTableManager
                 label: label,
                 projectName: projectName,
                 todoistProjectId: todoistProjectId,
+                parentId: parentId,
+                todoistParentId: todoistParentId,
+                sortOrder: sortOrder,
                 isCompleted: isCompleted,
                 completedAt: completedAt,
                 createdAt: createdAt,
@@ -7545,6 +7765,9 @@ class $$TasksTableTableManager
                 Value<String?> label = const Value.absent(),
                 Value<String?> projectName = const Value.absent(),
                 Value<String?> todoistProjectId = const Value.absent(),
+                Value<String?> parentId = const Value.absent(),
+                Value<String?> todoistParentId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
                 Value<bool> isCompleted = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -7562,6 +7785,9 @@ class $$TasksTableTableManager
                 label: label,
                 projectName: projectName,
                 todoistProjectId: todoistProjectId,
+                parentId: parentId,
+                todoistParentId: todoistParentId,
+                sortOrder: sortOrder,
                 isCompleted: isCompleted,
                 completedAt: completedAt,
                 createdAt: createdAt,

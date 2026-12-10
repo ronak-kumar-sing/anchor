@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../design/anchor_theme.dart';
+import '../responsive/responsive_breakpoints.dart';
 
 // ─────────────────────────────────────────────────────────────────
-// Anchor Shared Widgets — matches Stitch "Anchor High-Performance"
-// Pure tonal dark, #161616 cards, 1px #252525 border, 20px radius
-// NO glassmorphism / backdrop blur
+// Anchor Shared Widgets — Unified Obsidian + Specular Glass Craft
 // ─────────────────────────────────────────────────────────────────
 
-/// Standard dark card — #161616 bg, 1px #252525 border, 20px radius.
-class CleanCard extends StatelessWidget {
+/// Standard dark card with subtle top-edge sheen and optional hover/tap affordance.
+class CleanCard extends StatefulWidget {
   final Widget child;
   final EdgeInsets? padding;
   final double borderRadius;
@@ -18,6 +17,7 @@ class CleanCard extends StatelessWidget {
   final Color? borderColor;
   final Gradient? gradient;
   final VoidCallback? onTap;
+  final bool showGlow;
 
   const CleanCard({
     super.key,
@@ -28,33 +28,373 @@ class CleanCard extends StatelessWidget {
     this.borderColor,
     this.gradient,
     this.onTap,
+    this.showGlow = false,
+  });
+
+  @override
+  State<CleanCard> createState() => _CleanCardState();
+}
+
+class _CleanCardState extends State<CleanCard> {
+  bool _hovering = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseBg = widget.color ?? AnchorTheme.cardBg;
+    final topTint = Color.lerp(baseBg, Colors.white, 0.035)!;
+    final effectiveBorder = widget.borderColor ??
+        (_hovering && widget.onTap != null
+            ? AnchorTheme.cardBorderHover
+            : AnchorTheme.cardBorder);
+
+    final container = AnimatedScale(
+      scale: _pressed && widget.onTap != null ? 0.985 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOut,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        width: double.infinity,
+        padding: widget.padding ?? const EdgeInsets.all(AnchorTheme.cardPadding),
+        decoration: BoxDecoration(
+          color: widget.gradient == null ? baseBg : null,
+          gradient: widget.gradient ??
+              LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [topTint, baseBg],
+                stops: const [0.0, 0.45],
+              ),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          border: Border.all(color: effectiveBorder, width: 1),
+          boxShadow: widget.showGlow
+              ? [
+                  BoxShadow(
+                    color: AnchorTheme.accent.withValues(alpha: 0.08),
+                    blurRadius: 32,
+                    spreadRadius: -4,
+                  ),
+                ]
+              : null,
+        ),
+        child: widget.child,
+      ),
+    );
+
+    if (widget.onTap == null) return container;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: container,
+      ),
+    );
+  }
+}
+
+/// Interactive press & hover wrapper used across cards and action tiles.
+class AnchorInteractiveScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+
+  const AnchorInteractiveScale({super.key, required this.child, this.onTap});
+
+  @override
+  State<AnchorInteractiveScale> createState() => _AnchorInteractiveScaleState();
+}
+
+class _AnchorInteractiveScaleState extends State<AnchorInteractiveScale> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = AnimatedScale(
+      scale: _pressed && widget.onTap != null ? 0.975 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOut,
+      child: widget.child,
+    );
+
+    if (widget.onTap == null) return child;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Unified screen header across all Anchor modules.
+class AnchorPageHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final String? eyebrow;
+  final Widget? leading;
+  final VoidCallback? onBack;
+  final List<Widget> actions;
+  final EdgeInsetsGeometry? padding;
+
+  const AnchorPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.eyebrow,
+    this.leading,
+    this.onBack,
+    this.actions = const [],
+    this.padding,
   });
 
   @override
   Widget build(BuildContext context) {
-    final container = Container(
-      width: double.infinity,
-      padding: padding ?? const EdgeInsets.all(AnchorTheme.cardPadding),
-      decoration: BoxDecoration(
-        color: color ?? AnchorTheme.cardBg,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: borderColor ?? AnchorTheme.cardBorder,
-          width: 1,
+    final desktop = isDesktop(context);
+    return Padding(
+      padding: padding ??
+          EdgeInsets.fromLTRB(
+            desktop ? 0 : 20,
+            desktop ? 24 : 16,
+            desktop ? 0 : 20,
+            12,
+          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (onBack != null) ...[
+              _HeaderCircleButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Back',
+                onTap: onBack!,
+              ),
+              const SizedBox(width: 10),
+            ] else if (leading != null) ...[
+              leading!,
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (eyebrow != null) ...[
+                    Text(
+                      eyebrow!.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                        color: AnchorTheme.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                  ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      style: AnchorTheme.display(
+                        desktop ? 28 : 24,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle!,
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        color: AnchorTheme.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (constraints.maxWidth * (desktop ? 0.5 : 0.56))
+                      .clamp(80.0, 600.0),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ),
+              ),
+            ],
+          ],
         ),
-        gradient: gradient,
       ),
-      child: child,
+    );
+  }
+}
+
+class _HeaderCircleButton extends StatefulWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _HeaderCircleButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  State<_HeaderCircleButton> createState() => _HeaderCircleButtonState();
+}
+
+class _HeaderCircleButtonState extends State<_HeaderCircleButton> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: _hovering ? AnchorTheme.cardBgHigh : AnchorTheme.cardBg,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: _hovering ? AnchorTheme.cardBorderHover : AnchorTheme.cardBorder,
+              ),
+            ),
+            child: Icon(widget.icon, size: 18, color: AnchorTheme.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable icon pill button for headers and toolbars.
+class AnchorIconButton extends StatefulWidget {
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback onTap;
+  final Color? color;
+  final Color? backgroundColor;
+  final bool highlighted;
+
+  const AnchorIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.color,
+    this.backgroundColor,
+    this.highlighted = false,
+  });
+
+  @override
+  State<AnchorIconButton> createState() => _AnchorIconButtonState();
+}
+
+class _AnchorIconButtonState extends State<AnchorIconButton> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final btn = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: widget.backgroundColor ??
+                (widget.highlighted
+                    ? AnchorTheme.accent.withValues(alpha: 0.14)
+                    : (_hovering ? AnchorTheme.cardBgHigh : AnchorTheme.cardBg)),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: widget.highlighted
+                  ? AnchorTheme.accent.withValues(alpha: 0.4)
+                  : (_hovering ? AnchorTheme.cardBorderHover : AnchorTheme.cardBorder),
+            ),
+          ),
+          child: Icon(
+            widget.icon,
+            size: 18,
+            color: widget.color ??
+                (widget.highlighted ? AnchorTheme.accent : AnchorTheme.textSecondary),
+          ),
+        ),
+      ),
     );
 
-    if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        child: container,
-      );
-    }
-    return container;
+    if (widget.tooltip == null) return btn;
+    return Tooltip(message: widget.tooltip!, child: btn);
   }
+}
+
+/// Responsive modal sheet: bottom sheet on mobile, centered floating card on desktop.
+Future<T?> showAnchorModal<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  double maxDesktopWidth = 520,
+}) {
+  if (isDesktop(context) || isTablet(context)) {
+    return showDialog<T>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxDesktopWidth),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: builder(ctx),
+          ),
+        ),
+      ),
+    );
+  }
+
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    useRootNavigator: true,
+    backgroundColor: Colors.transparent,
+    builder: builder,
+  );
 }
 
 /// Card with a colored left accent strip (3px wide).
@@ -63,6 +403,7 @@ class AccentCard extends StatelessWidget {
   final EdgeInsets? padding;
   final double borderRadius;
   final Color accentColor;
+  final VoidCallback? onTap;
 
   const AccentCard({
     super.key,
@@ -70,11 +411,12 @@ class AccentCard extends StatelessWidget {
     this.padding,
     this.borderRadius = AnchorTheme.radiusCard,
     this.accentColor = AnchorTheme.accent,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final base = Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: AnchorTheme.cardBg,
@@ -86,10 +428,7 @@ class AccentCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 3,
-              color: accentColor,
-            ),
+            Container(width: 3, color: accentColor),
             Expanded(
               child: Padding(
                 padding: padding ?? const EdgeInsets.all(AnchorTheme.cardPadding),
@@ -100,6 +439,9 @@ class AccentCard extends StatelessWidget {
         ),
       ),
     );
+
+    if (onTap == null) return base;
+    return AnchorInteractiveScale(onTap: onTap, child: base);
   }
 }
 
@@ -130,10 +472,10 @@ class PrimaryButton extends StatelessWidget {
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(
             foregroundColor: AnchorTheme.accent,
-            side: const BorderSide(color: AnchorTheme.accent, width: 1),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            side: BorderSide(color: AnchorTheme.accent.withValues(alpha: 0.55), width: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             shape: RoundedRectangleBorder(borderRadius: radius),
-            textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+            textStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           child: icon != null
               ? Row(
@@ -156,9 +498,9 @@ class PrimaryButton extends StatelessWidget {
           backgroundColor: AnchorTheme.accent,
           foregroundColor: AnchorTheme.onAccent,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
           shape: RoundedRectangleBorder(borderRadius: radius),
-          textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
         ),
         child: icon != null
             ? Row(
@@ -175,7 +517,7 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-/// Section header — UPPERCASE 12px/700, 0.05em tracking, muted color + dot.
+/// Section header — UPPERCASE 11px/700, wide tracking.
 class SectionHeader extends StatelessWidget {
   final String label;
   final Color? color;
@@ -195,37 +537,52 @@ class SectionHeader extends StatelessWidget {
       style: GoogleFonts.inter(
         fontSize: 11,
         fontWeight: FontWeight.w700,
-        letterSpacing: 1.5,
+        letterSpacing: 1.4,
         color: color ?? AnchorTheme.textMuted,
       ),
     );
   }
 }
 
-/// Status pill/badge — 6px radius, colored bg.
+/// Status pill/badge — 8px radius, colored bg.
 class StatusPill extends StatelessWidget {
   final String label;
   final Color color;
+  final IconData? icon;
 
-  const StatusPill({super.key, required this.label, required this.color});
+  const StatusPill({
+    super.key,
+    required this.label,
+    required this.color,
+    this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AnchorTheme.radiusTag),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
       ),
-      child: Text(
-        label,
-        style: GoogleFonts.inter(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-          letterSpacing: 0.5,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: color,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -233,7 +590,7 @@ class StatusPill extends StatelessWidget {
 
 /// Pill progress bar — lime fill on dark track.
 class AnchorProgressBar extends StatelessWidget {
-  final double progress; // 0.0 – 1.0
+  final double progress;
   final double height;
   final Color? trackColor;
   final Color? fillColor;
@@ -297,16 +654,15 @@ class AnimatedCounter extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<int>(
       tween: IntTween(begin: 0, end: value),
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 1000),
       curve: Curves.easeOutCubic,
       builder: (context, val, _) {
         return Text(
           '${prefix ?? ''}$val${suffix ?? ''}',
           style: style ??
-              GoogleFonts.inter(
-                fontSize: 72,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -2,
+              AnchorTheme.display(
+                72,
+                weight: FontWeight.w800,
                 color: AnchorTheme.accent,
               ),
         );
@@ -324,9 +680,10 @@ class FadeSlideIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return child.animate(delay: (delaySeconds * 1000).ms)
-        .fade(duration: 500.ms, curve: Curves.easeOut)
-        .slideY(begin: 0.1, duration: 500.ms, curve: Curves.easeOutCubic);
+    return child
+        .animate(delay: (delaySeconds * 1000).ms)
+        .fade(duration: 380.ms, curve: Curves.easeOut)
+        .slideY(begin: 0.06, duration: 380.ms, curve: Curves.easeOutCubic);
   }
 }
 
@@ -368,29 +725,32 @@ class RatingRow extends StatelessWidget {
               final v = i + 1;
               final active = selectedValue == v;
               return Expanded(
-                child: GestureDetector(
-                  onTap: onSelected != null ? () => onSelected!(v) : null,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    margin: const EdgeInsets.only(right: 6),
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: active
-                          ? AnchorTheme.accent.withOpacity(0.15)
-                          : AnchorTheme.cardInset,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: active ? AnchorTheme.accent : AnchorTheme.cardBorder,
-                        width: active ? 1.5 : 1,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: onSelected != null ? () => onSelected!(v) : null,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      margin: const EdgeInsets.only(right: 6),
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AnchorTheme.accent.withValues(alpha: 0.16)
+                            : AnchorTheme.cardInset,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: active ? AnchorTheme.accent : AnchorTheme.cardBorder,
+                          width: active ? 1.5 : 1,
+                        ),
                       ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '$v',
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                          color: active ? AnchorTheme.accent : AnchorTheme.textMuted,
+                      child: Center(
+                        child: Text(
+                          '$v',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                            color: active ? AnchorTheme.accent : AnchorTheme.textMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -432,12 +792,7 @@ class StatPill extends StatelessWidget {
         children: [
           Text(
             '$count',
-            style: GoogleFonts.inter(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: color,
-            ),
+            style: AnchorTheme.display(22, weight: FontWeight.w800, color: color),
           ),
           const SizedBox(height: 2),
           Text(

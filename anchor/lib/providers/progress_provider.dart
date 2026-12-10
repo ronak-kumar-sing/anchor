@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
-import '../models/progress_model.dart';
 import '../models/life_progress_point.dart';
-import 'database_provider.dart';
+import '../models/progress_model.dart';
 import 'api_provider.dart' as api_provider;
+import 'database_provider.dart';
 
 /// Currently selected dimension ID for charts/details.
 final selectedDimensionIdProvider = StateProvider<String?>((ref) => null);
@@ -48,27 +48,28 @@ final weeklyProgressProvider = FutureProvider<List<WeeklyProgress>>((ref) async 
 final lifeTrendDataProvider = FutureProvider<List<LifeProgressPoint>>((ref) async {
   final dao = ref.watch(progressDaoProvider);
   final now = DateTime.now();
-  
-  // Find Monday of the current week
+
   final monday = DateTime(now.year, now.month, now.day)
       .subtract(Duration(days: now.weekday - 1));
-  
+
   const studyId = 'dim_study_hours';
   const gymId = 'dim_gym_workouts';
   const leetcodeId = 'dim_leetcode';
-  
-  // Fetch values for the 7 days of the week (Monday to Sunday)
-  final studyValues = await dao.getValuesForRange(studyId, monday, monday.add(const Duration(days: 6)));
-  final gymValues = await dao.getValuesForRange(gymId, monday, monday.add(const Duration(days: 6)));
-  final leetcodeValues = await dao.getValuesForRange(leetcodeId, monday, monday.add(const Duration(days: 6)));
-  
+
+  final studyValues =
+      await dao.getValuesForRange(studyId, monday, monday.add(const Duration(days: 6)));
+  final gymValues =
+      await dao.getValuesForRange(gymId, monday, monday.add(const Duration(days: 6)));
+  final leetcodeValues =
+      await dao.getValuesForRange(leetcodeId, monday, monday.add(const Duration(days: 6)));
+
   final studyMap = {for (var v in studyValues) _dateKey(v.date): v.value};
   final gymMap = {for (var v in gymValues) _dateKey(v.date): v.value};
   final leetcodeMap = {for (var v in leetcodeValues) _dateKey(v.date): v.value};
-  
+
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   final points = <LifeProgressPoint>[];
-  
+
   for (int i = 0; i < 7; i++) {
     final dayDate = monday.add(Duration(days: i));
     final key = _dateKey(dayDate);
@@ -79,15 +80,11 @@ final lifeTrendDataProvider = FutureProvider<List<LifeProgressPoint>>((ref) asyn
       gym: gymMap[key] ?? 0.0,
     ));
   }
-  
+
   return points;
 });
 
-String _dateKey(DateTime date) {
-  return '${date.year}-${date.month}-${date.day}';
-}
-
-// ─── Streak Data ─────────────────────────────────────────────────────────
+String _dateKey(DateTime date) => '${date.year}-${date.month}-${date.day}';
 
 /// Streak data for a single dimension.
 class StreakData {
@@ -116,20 +113,22 @@ final streakDataProvider = FutureProvider<List<StreakData>>((ref) async {
   final results = <StreakData>[];
 
   for (final dim in dimensions) {
-    // Look back up to 365 days for streak calculation
     int currentStreak = 0;
     for (int i = 0; i < 365; i++) {
       final date = today.subtract(Duration(days: i));
-      final values = await dao.getValuesForRange(dim.id, date, date.add(const Duration(hours: 23, minutes: 59)));
+      final values = await dao.getValuesForRange(
+          dim.id, date, date.add(const Duration(hours: 23, minutes: 59)));
       final dayTotal = values.fold<double>(0.0, (sum, v) => sum + v.value);
       if (dayTotal > 0) {
         currentStreak++;
+      } else if (i == 0) {
+        // Allow today to still be in progress without breaking yesterday's streak
+        continue;
       } else {
         break;
       }
     }
 
-    // Target = weekly target (minimum 7 for a full week streak)
     final target = dim.weeklyTarget.round().clamp(7, 30);
 
     results.add(StreakData(
@@ -174,7 +173,6 @@ final realInsightProvider = FutureProvider<RealInsightData>((ref) async {
       .subtract(Duration(days: now.weekday - 1));
   final lastMonday = monday.subtract(const Duration(days: 7));
 
-  // Study trend
   final studyThisWeek = await dao.getWeeklyTotal('dim_study_hours', monday);
   final studyLastWeek = await dao.getWeeklyTotal('dim_study_hours', lastMonday);
   String studyDirection = 'flat';
@@ -188,7 +186,6 @@ final realInsightProvider = FutureProvider<RealInsightData>((ref) async {
     studyPercent = '100%';
   }
 
-  // Gym focus
   final gymThisWeek = await dao.getWeeklyTotal('dim_gym_workouts', monday);
   final gymLastWeek = await dao.getWeeklyTotal('dim_gym_workouts', lastMonday);
   String gymStatus;
@@ -198,7 +195,8 @@ final realInsightProvider = FutureProvider<RealInsightData>((ref) async {
     gymSub = '${gymThisWeek.toInt()} sessions this week';
   } else if (gymThisWeek > 0) {
     gymStatus = 'Low';
-    gymSub = 'Only ${gymThisWeek.toInt()} session${gymThisWeek > 1 ? 's' : ''} — push harder';
+    gymSub =
+        'Only ${gymThisWeek.toInt()} session${gymThisWeek > 1 ? 's' : ''} — push harder';
   } else if (gymLastWeek > 0) {
     gymStatus = 'Paused';
     gymSub = 'Light workout advised';
@@ -207,12 +205,12 @@ final realInsightProvider = FutureProvider<RealInsightData>((ref) async {
     gymSub = 'Start with a light session';
   }
 
-  // Overdue tasks
-  final overdueCount = await taskDao.getOverdueTasks().then((list) => list.length);
+  final overdueCount =
+      await taskDao.getOverdueTasks().then((list) => list.length);
 
-  // Gemini Integration
   String? aiSummary;
   try {
+    await ref.read(api_provider.localAiServiceProvider).initialize();
     final gemini = ref.read(api_provider.geminiApiProvider);
     if (gemini.isConfigured) {
       aiSummary = await gemini.generateWeeklyReflection(weekData: {
@@ -241,18 +239,25 @@ final realInsightProvider = FutureProvider<RealInsightData>((ref) async {
 /// Weekly chart data for a specific week offset (0 = current, 1 = last week, etc.)
 final weekOffsetProvider = StateProvider<int>((ref) => 0);
 
-final weeklyChartDataForOffsetProvider = FutureProvider<Map<int, double>>((ref) async {
-  final selectedId = ref.watch(selectedDimensionIdProvider);
-  if (selectedId == null) return {};
-  final offset = ref.watch(weekOffsetProvider);
+final weeklyChartDataForOffsetProvider =
+    FutureProvider<Map<int, double>>((ref) async {
   final dao = ref.watch(progressDaoProvider);
+  var selectedId = ref.watch(selectedDimensionIdProvider);
+  if (selectedId == null) {
+    final dims = await dao.getAllDimensions();
+    if (dims.isEmpty) return {};
+    selectedId = dims.first.id;
+  }
+
+  final offset = ref.watch(weekOffsetProvider);
   final now = DateTime.now();
   final currentMonday = DateTime(now.year, now.month, now.day)
       .subtract(Duration(days: now.weekday - 1));
   final targetMonday = currentMonday.subtract(Duration(days: offset * 7));
   final targetSunday = targetMonday.add(const Duration(days: 7));
 
-  final values = await dao.getValuesForRange(selectedId, targetMonday, targetSunday);
+  final values =
+      await dao.getValuesForRange(selectedId, targetMonday, targetSunday);
   final result = <int, double>{};
   for (final v in values) {
     result[v.date.weekday] = v.value;

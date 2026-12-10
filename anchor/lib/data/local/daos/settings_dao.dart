@@ -29,7 +29,7 @@ class SettingsDao extends DatabaseAccessor<AnchorDatabase> with _$SettingsDaoMix
       showPersistentWidget: const Value(true),
       launchOnStartup: const Value(false),
       whatsappDigestEnabled: const Value(false),
-      geminiModel: const Value('gemini-2.0-flash'),
+      geminiModel: const Value('gemini-3.5-flash-lite'),
     );
     await into(appSettings).insert(defaults, mode: InsertMode.insertOrIgnore);
     return (select(appSettings)

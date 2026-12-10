@@ -23,20 +23,19 @@ class StreakDotGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeAccent = accentColor ?? Theme.of(context).colorScheme.primary;
+    final activeAccent = accentColor ?? AnchorTheme.accent;
     final double intensity = glowIntensity ?? 1.0;
 
     if (streakData.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    // Align data into week rows.
     final sortedData = List<StreakDay>.from(streakData)
       ..sort((a, b) => a.date.compareTo(b.date));
 
     final firstDay = sortedData.first.date;
     final firstMonday = firstDay.subtract(Duration(days: firstDay.weekday - 1));
-    
+
     final lastDay = sortedData.last.date;
     final lastSunday = lastDay.add(Duration(days: 7 - lastDay.weekday));
 
@@ -53,8 +52,10 @@ class StreakDotGrid extends StatelessWidget {
 
     for (int i = 0; i < totalDays; i++) {
       final currentQueryDate = firstMonday.add(Duration(days: i));
-      final queryDateKey = DateTime(currentQueryDate.year, currentQueryDate.month, currentQueryDate.day);
-      gridDays[i] = dataMap[queryDateKey] ?? StreakDay(date: currentQueryDate, isCompleted: false);
+      final queryDateKey = DateTime(
+          currentQueryDate.year, currentQueryDate.month, currentQueryDate.day);
+      gridDays[i] = dataMap[queryDateKey] ??
+          StreakDay(date: currentQueryDate, isCompleted: false);
     }
 
     final int rows = (totalDays / 7).ceil();
@@ -62,12 +63,13 @@ class StreakDotGrid extends StatelessWidget {
     return RepaintBoundary(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final double spacing = SliceSpacing.xs; // 4.0
+          const double spacing = SliceSpacing.xs;
           final double maxWidth = constraints.maxWidth;
-          final double dotSize = (maxWidth - (spacing * 6)) / 7;
+          final double dotSize =
+              ((maxWidth - (spacing * 6)) / 7).clamp(8.0, 28.0);
 
           return Semantics(
-            label: semanticLabel ?? "Streak Progress Grid",
+            label: semanticLabel ?? 'Streak Progress Grid',
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -81,10 +83,11 @@ class StreakDotGrid extends StatelessWidget {
                         child: Text(
                           day,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AnchorTheme.textMuted,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: AnchorTheme.textMuted,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                         ),
                       );
                     }).toList(),
@@ -93,7 +96,7 @@ class StreakDotGrid extends StatelessWidget {
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
                     crossAxisSpacing: spacing,
                     mainAxisSpacing: spacing,
@@ -101,45 +104,54 @@ class StreakDotGrid extends StatelessWidget {
                   itemCount: totalDays,
                   itemBuilder: (context, index) {
                     final day = gridDays[index]!;
-                    final isToday = DateTime(day.date.year, day.date.month, day.date.day) == today;
-                    
+                    final isToday = DateTime(
+                            day.date.year, day.date.month, day.date.day) ==
+                        today;
+
                     final col = index % 7;
                     final row = index ~/ 7;
-                    final centerCol = 3;
+                    const centerCol = 3;
                     final centerRow = rows / 2;
-                    final distance = math.sqrt(math.pow(col - centerCol, 2) + math.pow(row - centerRow, 2));
-                    final delay = Duration(milliseconds: (distance * 30).toInt());
+                    final distance = math.sqrt(math.pow(col - centerCol, 2) +
+                        math.pow(row - centerRow, 2));
+                    final delay = Duration(
+                        milliseconds: math.min(500, (distance * 25).toInt()));
 
-                    Widget dot = _buildDot(context, day, isToday, activeAccent, intensity, dotSize);
+                    Widget dot = _buildDot(
+                        context, day, isToday, activeAccent, intensity, dotSize);
 
-                    dot = dot.animate(delay: delay)
-                        .fadeIn(duration: 300.ms, curve: Curves.easeOut)
+                    dot = dot
+                        .animate(delay: delay)
+                        .fadeIn(duration: 280.ms, curve: Curves.easeOut)
                         .scale(
-                          begin: const Offset(0.3, 0.3),
+                          begin: const Offset(0.4, 0.4),
                           end: const Offset(1.0, 1.0),
-                          duration: 300.ms,
+                          duration: 280.ms,
                           curve: Curves.easeOutBack,
                         );
 
                     if (isToday) {
-                      dot = dot.animate(
-                        onPlay: (controller) => controller.repeat(reverse: true),
-                      ).scale(
-                        begin: const Offset(1.0, 1.0),
-                        end: const Offset(1.15, 1.15),
-                        duration: 1000.ms,
-                        curve: Curves.easeInOut,
-                      );
+                      dot = dot
+                          .animate(
+                            onPlay: (controller) =>
+                                controller.repeat(reverse: true),
+                          )
+                          .scale(
+                            begin: const Offset(0.95, 0.95),
+                            end: const Offset(1.08, 1.08),
+                            duration: 1100.ms,
+                            curve: Curves.easeInOut,
+                          );
                     }
 
-                    final formattedDate = "${day.date.year}-${day.date.month}-${day.date.day}";
-                    final statusText = day.isCompleted ? "completed" : "incomplete";
+                    final formattedDate =
+                        '${day.date.year}-${day.date.month}-${day.date.day}';
+                    final statusText =
+                        day.isCompleted ? 'completed' : 'incomplete';
                     return Semantics(
-                      label: "$formattedDate: $statusText",
+                      label: '$formattedDate: $statusText',
                       focused: isToday,
-                      child: Center(
-                        child: dot,
-                      ),
+                      child: Center(child: dot),
                     );
                   },
                 ),
@@ -151,20 +163,21 @@ class StreakDotGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildDot(BuildContext context, StreakDay day, bool isToday, Color activeAccent, double intensity, double dotSize) {
+  Widget _buildDot(BuildContext context, StreakDay day, bool isToday,
+      Color activeAccent, double intensity, double dotSize) {
     if (day.isCompleted) {
-      final double fillOpacity = day.intensity ?? 1.0;
+      final double fillOpacity = (day.intensity ?? 1.0).clamp(0.25, 1.0);
       return Container(
         width: dotSize,
         height: dotSize,
         decoration: BoxDecoration(
-          color: activeAccent.withOpacity(fillOpacity),
+          color: activeAccent.withValues(alpha: fillOpacity),
           borderRadius: BorderRadius.circular(4.0),
           boxShadow: [
             BoxShadow(
-              color: activeAccent.withOpacity(0.4 * intensity),
+              color: activeAccent.withValues(alpha: 0.3 * intensity),
               blurRadius: 6.0 * intensity,
-              spreadRadius: 1.0 * intensity,
+              spreadRadius: 0.5 * intensity,
             ),
           ],
         ),
@@ -174,11 +187,13 @@ class StreakDotGrid extends StatelessWidget {
         width: dotSize,
         height: dotSize,
         decoration: BoxDecoration(
-          color: Colors.transparent,
+          color: AnchorTheme.cardInset,
           borderRadius: BorderRadius.circular(4.0),
           border: Border.all(
-            color: Theme.of(context).colorScheme.outline.withOpacity(0.15),
-            width: 1.0,
+            color: isToday
+                ? activeAccent.withValues(alpha: 0.7)
+                : AnchorTheme.cardBorder,
+            width: isToday ? 1.5 : 1.0,
           ),
         ),
       );

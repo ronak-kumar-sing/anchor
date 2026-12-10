@@ -6,10 +6,7 @@ import 'package:window_manager/window_manager.dart';
 import '../design/anchor_theme.dart';
 
 /// Custom window chrome for desktop platforms.
-///
-/// [main.dart] already hides the native title bar on macOS/Windows/Linux, so
-/// this widget provides minimize/maximize/close controls and a draggable area.
-/// It does nothing on web or mobile.
+/// Does nothing on web or mobile.
 class DesktopWindowChrome extends StatelessWidget {
   final String title;
   final double height;
@@ -17,12 +14,13 @@ class DesktopWindowChrome extends StatelessWidget {
   const DesktopWindowChrome({
     super.key,
     this.title = 'Anchor',
-    this.height = 40,
+    this.height = 38,
   });
 
   @override
   Widget build(BuildContext context) {
-    final shouldRender = !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+    final shouldRender =
+        !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
     if (!shouldRender) return const SizedBox.shrink();
 
     final isMacOS = !kIsWeb && Platform.isMacOS;
@@ -30,21 +28,26 @@ class DesktopWindowChrome extends StatelessWidget {
     return DragToMoveArea(
       child: Container(
         height: height,
-        color: AnchorTheme.backgroundDeep,
+        decoration: const BoxDecoration(
+          color: AnchorTheme.backgroundDeep,
+          border: Border(
+            bottom: BorderSide(color: AnchorTheme.cardBorder, width: 1),
+          ),
+        ),
         child: Row(
           children: [
             if (isMacOS) ...[
-              const SizedBox(width: 16),
-              _WindowControls(),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
+              const _WindowControls(),
+              const SizedBox(width: 14),
               Expanded(
                 child: _TitleText(title: title, centered: true),
               ),
-              const SizedBox(width: 92), // balance traffic light width
+              const SizedBox(width: 92),
             ] else ...[
               const SizedBox(width: 16),
               Expanded(child: _TitleText(title: title, centered: false)),
-              _WindowControls(),
+              const _WindowControls(),
               const SizedBox(width: 12),
             ],
           ],
@@ -66,15 +69,18 @@ class _TitleText extends StatelessWidget {
       title,
       textAlign: centered ? TextAlign.center : TextAlign.left,
       style: GoogleFonts.inter(
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: FontWeight.w600,
-        color: AnchorTheme.textSecondary,
+        color: AnchorTheme.textMuted,
+        letterSpacing: 0.4,
       ),
     );
   }
 }
 
 class _WindowControls extends StatelessWidget {
+  const _WindowControls();
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -85,7 +91,7 @@ class _WindowControls extends StatelessWidget {
           hoverColor: AnchorTheme.surfaceBright,
           onTap: () => windowManager.minimize(),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         _ControlButton(
           icon: Icons.crop_square_outlined,
           hoverColor: AnchorTheme.surfaceBright,
@@ -97,10 +103,10 @@ class _WindowControls extends StatelessWidget {
             }
           },
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         _ControlButton(
           icon: Icons.close_rounded,
-          hoverColor: AnchorTheme.statusRed.withOpacity(0.8),
+          hoverColor: AnchorTheme.statusRed.withValues(alpha: 0.8),
           iconColor: AnchorTheme.textPrimary,
           onTap: () => windowManager.close(),
         ),
@@ -132,6 +138,7 @@ class _ControlButtonState extends State<_ControlButton> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: GestureDetector(
@@ -139,8 +146,8 @@ class _ControlButtonState extends State<_ControlButton> {
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          width: 28,
-          height: 28,
+          width: 26,
+          height: 26,
           decoration: BoxDecoration(
             color: _hovering ? widget.hoverColor : Colors.transparent,
             borderRadius: BorderRadius.circular(6),

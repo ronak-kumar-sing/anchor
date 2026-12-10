@@ -5,6 +5,7 @@ import '../../data/remote/gemini_api.dart';
 /// Caches the AI-generated morning brief once per day.
 class DailyBriefService {
   static const String _cacheKeyPrefix = 'anchor_brief_';
+  static const String _cacheSourcePrefix = 'anchor_brief_ai_';
 
   static String _todayKey() {
     final now = DateTime.now();
@@ -12,24 +13,36 @@ class DailyBriefService {
   }
 
   static String _cacheKey() => '$_cacheKeyPrefix${_todayKey()}';
+  static String _sourceKey() => '$_cacheSourcePrefix${_todayKey()}';
 
   /// Returns today's cached brief, or null if not yet generated.
-  static Future<String?> _getCachedBrief() async {
+  static Future<String?> _getCachedBrief({required bool requireAiIfConfigured, required bool isConfigured}) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = _cacheKey();
-    final cached = prefs.getString(key);
-    if (cached != null && cached.trim().isNotEmpty) {
-      return cached;
+    final cached = prefs.getString(_cacheKey());
+    if (cached == null || cached.trim().isEmpty) return null;
+
+    // If user later configures Gemini key, upgrade the cached fallback brief.
+    if (requireAiIfConfigured && isConfigured) {
+      final wasAi = prefs.getBool(_sourceKey()) ?? false;
+      if (!wasAi) return null;
     }
-    return null;
+    return cached;
   }
 
-  static Future<void> _cacheBrief(String brief) async {
+  static Future<void> _cacheBrief(String brief, {required bool fromAi}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_cacheKey(), brief);
+    await prefs.setBool(_sourceKey(), fromAi);
   }
 
-  /// Returns the morning brief for today. Generates and caches it only once per day.
+  /// Clear today's brief so the next read regenerates it.
+  static Future<void> invalidateToday() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cacheKey());
+    await prefs.remove(_sourceKey());
+  }
+
+  /// Returns the morning brief for today. Generates and caches it once per day.
   static Future<String> getBrief({
     required GeminiApi gemini,
     required int daysRemaining,
@@ -39,12 +52,21 @@ class DailyBriefService {
     required String? weeklyStudyHours,
     required int overdueTaskCount,
   }) async {
-    final cached = await _getCachedBrief();
+    final cached = await _getCachedBrief(
+      requireAiIfConfigured: true,
+      isConfigured: gemini.isConfigured,
+    );
     if (cached != null) return cached;
 
     String brief;
+    bool fromAi = false;
     if (!gemini.isConfigured) {
-      brief = 'Welcome back! Start today with purpose. Make every hour count towards your long-term goals.';
+      brief = _buildContextFallback(
+        daysRemaining: daysRemaining,
+        label: independenceLabel,
+        topTasks: topTasks,
+        overdueTaskCount: overdueTaskCount,
+      );
     } else {
       try {
         final generated = await gemini.generateMorningBriefing(
@@ -55,15 +77,45 @@ class DailyBriefService {
           weeklyStudyHours: weeklyStudyHours,
           overdueTaskCount: overdueTaskCount,
         );
-        brief = generated ??
-            'Welcome back! Prioritize your top focus tasks, minimize distractions, and stay disciplined today.';
+        if (generated != null && generated.trim().isNotEmpty) {
+          brief = generated.trim();
+          fromAi = true;
+        } else {
+          brief = _buildContextFallback(
+            daysRemaining: daysRemaining,
+            label: independenceLabel,
+            topTasks: topTasks,
+            overdueTaskCount: overdueTaskCount,
+          );
+        }
       } catch (e) {
         debugPrint('Error generating morning brief: $e');
-        brief = 'Welcome back! Prioritize your top focus tasks, minimize distractions, and stay disciplined today.';
+        brief = _buildContextFallback(
+          daysRemaining: daysRemaining,
+          label: independenceLabel,
+          topTasks: topTasks,
+          overdueTaskCount: overdueTaskCount,
+        );
       }
     }
 
-    await _cacheBrief(brief);
+    await _cacheBrief(brief, fromAi: fromAi);
     return brief;
+  }
+
+  static String _buildContextFallback({
+    required int daysRemaining,
+    required String? label,
+    required List<String> topTasks,
+    required int overdueTaskCount,
+  }) {
+    final goal = (label != null && label.trim().isNotEmpty) ? label : 'your target';
+    if (overdueTaskCount > 0) {
+      return '$daysRemaining days left until $goal — clear your $overdueTaskCount overdue task${overdueTaskCount > 1 ? 's' : ''} first to reclaim momentum.';
+    }
+    if (topTasks.isNotEmpty) {
+      return '$daysRemaining days left until $goal — lock in "${topTasks.first}" before opening distractions.';
+    }
+    return '$daysRemaining days left until $goal — set one clear intention and protect your morning focus block.';
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/remote/gemini_api.dart';
 import 'english_word_model.dart';
 import 'english_service.dart';
 
@@ -44,6 +45,7 @@ class EnglishNotifier extends StateNotifier<EnglishState> {
   Future<void> loadTodayWords({
     String? geminiApiKey,
     String? geminiModel,
+    GeminiApi? aiClient,
   }) async {
     if (state.isLoading) return;
 
@@ -61,6 +63,7 @@ class EnglishNotifier extends StateNotifier<EnglishState> {
       final words = await EnglishService.getTodayWords(
         geminiApiKey: geminiApiKey ?? '',
         geminiModel: geminiModel ?? '',
+        aiClient: aiClient,
       );
       final score = await EnglishService.getTodayTestResult();
       state = state.copyWith(words: words, testScore: score, isLoading: false);

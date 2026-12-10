@@ -50,7 +50,8 @@ class EnvConfig {
   // API Keys
   static String? get todoistApiToken => get('TODOIST_API_TOKEN');
   static String? get geminiApiKey => get('GEMINI_API_KEY');
-  static String get geminiModel => get('GEMINI_MODEL') ?? 'gemini-2.0-flash';
+  static String get geminiModel =>
+      get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
 
 
   // Weather

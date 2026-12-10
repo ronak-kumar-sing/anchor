@@ -68,6 +68,13 @@ class TodoistApi {
     }
   }
 
+  /// Convert Todoist API priority (`4=P1 urgent .. 1=P4 normal`) to Anchor (`1=High .. 4=Normal`).
+  static int fromTodoistPriority(int raw) => (5 - raw).clamp(1, 4);
+
+  /// Convert Anchor priority (`1=High .. 4=Normal`) to Todoist API priority (`4=P1 .. 1=P4`).
+  static int toTodoistPriority(int anchorPriority) =>
+      (5 - anchorPriority).clamp(1, 4);
+
   /// Extract results array from paginated v1 response.
   List<dynamic> _extractResults(Response response) {
     final data = response.data;
@@ -78,49 +85,98 @@ class TodoistApi {
     return [];
   }
 
-  /// Get all active tasks.
-  Future<List<TaskModel>> getTasks() async {
-    if (!isAuthenticated) return [];
+  /// Fetch all pages from a cursor-paginated Todoist v1 endpoint.
+  Future<List<Map<String, dynamic>>> _getPaginated(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    final all = <Map<String, dynamic>>[];
+    String? cursor;
+    do {
+      final params = <String, dynamic>{
+        ...?queryParameters,
+        if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      };
+      final response = await _dio.get(
+        path,
+        queryParameters: params.isEmpty ? null : params,
+      );
+      all.addAll(_extractResults(response).cast<Map<String, dynamic>>());
+      final data = response.data;
+      cursor = data is Map<String, dynamic>
+          ? data['next_cursor']?.toString()
+          : null;
+    } while (cursor != null && cursor.isNotEmpty);
+    return all;
+  }
+
+  /// Get all active tasks (all cursor pages), plus whether the fetch succeeded.
+  Future<(bool, List<TaskModel>)> getTasksWithStatus({
+    Map<String, String> projectNamesById = const {},
+  }) async {
+    if (!isAuthenticated) return (false, <TaskModel>[]);
     try {
-      final response = await _dio.get('/tasks');
-      final results = _extractResults(response);
-      return results.map((json) => _mapTodoistTask(json as Map<String, dynamic>)).toList();
+      final results = await _getPaginated('/tasks');
+      return (
+        true,
+        results
+            .map((json) => _mapTodoistTask(json, projectNamesById: projectNamesById))
+            .toList(),
+      );
     } catch (e) {
       debugPrint('Todoist getTasks error: $e');
-      return [];
+      return (false, <TaskModel>[]);
     }
   }
 
-  /// Get tasks by project ID.
-  Future<List<TaskModel>> getTasksByProject(String projectId) async {
+  /// Get all active tasks across all pages.
+  Future<List<TaskModel>> getTasks({
+    Map<String, String> projectNamesById = const {},
+  }) async {
+    final (_, tasks) = await getTasksWithStatus(projectNamesById: projectNamesById);
+    return tasks;
+  }
+
+  /// Get tasks by project ID across all pages.
+  Future<List<TaskModel>> getTasksByProject(
+    String projectId, {
+    Map<String, String> projectNamesById = const {},
+  }) async {
     if (!isAuthenticated) return [];
     try {
-      final response = await _dio.get('/tasks', queryParameters: {'project_id': projectId});
-      final results = _extractResults(response);
-      return results.map((json) => _mapTodoistTask(json as Map<String, dynamic>)).toList();
+      final results = await _getPaginated(
+        '/tasks',
+        queryParameters: {'project_id': projectId},
+      );
+      return results
+          .map((json) => _mapTodoistTask(json, projectNamesById: projectNamesById))
+          .toList();
     } catch (e) {
       debugPrint('Todoist getTasksByProject error: $e');
       return [];
     }
   }
 
-  /// Create a new task.
+  /// Create a new task (optionally as a subtask via [parentId]).
   Future<TaskModel?> createTask({
     required String title,
     String? description,
     DateTime? dueDate,
     int priority = 4,
     String? projectId,
+    String? parentId,
     List<String> labels = const [],
   }) async {
     if (!isAuthenticated) return null;
     try {
       final body = <String, dynamic>{
         'content': title,
-        'priority': priority,
-        if (description != null) 'description': description,
+        'priority': toTodoistPriority(priority),
+        if (description != null && description.isNotEmpty)
+          'description': description,
         if (dueDate != null) 'due_date': _formatDate(dueDate),
-        if (projectId != null) 'project_id': projectId,
+        if (projectId != null && projectId.isNotEmpty) 'project_id': projectId,
+        if (parentId != null && parentId.isNotEmpty) 'parent_id': parentId,
         if (labels.isNotEmpty) 'labels': labels,
       };
       final response = await _dio.post('/tasks', data: body);
@@ -143,11 +199,11 @@ class TodoistApi {
     if (!isAuthenticated) return false;
     try {
       final body = <String, dynamic>{
-        if (title != null) 'content': title,
-        if (description != null) 'description': description,
+        'content': ?title,
+        'description': ?description,
         if (dueDate != null) 'due_date': _formatDate(dueDate),
-        if (priority != null) 'priority': priority,
-        if (labels != null) 'labels': labels,
+        if (priority != null) 'priority': toTodoistPriority(priority),
+        'labels': ?labels,
       };
       await _dio.post('/tasks/$todoistId', data: body);
       return true;
@@ -193,13 +249,11 @@ class TodoistApi {
     }
   }
 
-  /// Get all projects.
+  /// Get all projects across all pages.
   Future<List<Map<String, dynamic>>> getProjects() async {
     if (!isAuthenticated) return [];
     try {
-      final response = await _dio.get('/projects');
-      final results = _extractResults(response);
-      return results.cast<Map<String, dynamic>>();
+      return await _getPaginated('/projects');
     } catch (e) {
       debugPrint('Todoist getProjects error: $e');
       return [];
@@ -272,32 +326,51 @@ class TodoistApi {
     }
   }
 
-  /// Map Todoist API response to TaskModel.
-  TaskModel _mapTodoistTask(Map<String, dynamic> json) {
+  /// Map Todoist API response to TaskModel (including subtask hierarchy & order).
+  TaskModel _mapTodoistTask(
+    Map<String, dynamic> json, {
+    Map<String, String> projectNamesById = const {},
+  }) {
     final due = json['due'] as Map<String, dynamic>?;
     DateTime? dueDate;
     if (due != null) {
-      final dateStr = due['date'] as String?;
+      final dateStr = (due['datetime'] as String?) ?? (due['date'] as String?);
       if (dateStr != null) {
         dueDate = DateTime.tryParse(dateStr);
       }
     }
 
-    final labels = (json['labels'] as List<dynamic>?)?.cast<String>() ?? [];
+    final labels = (json['labels'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
     String? label;
     if (labels.isNotEmpty) label = labels.first;
 
-    final todoistPriority = json['priority'] as int? ?? 4;
+    final rawPriority = (json['priority'] as num?)?.toInt() ?? 1;
+    final projectId = json['project_id']?.toString();
+    final rawParentId = json['parent_id']?.toString();
+    final cleanParentId =
+        (rawParentId != null && rawParentId.isNotEmpty) ? rawParentId : null;
+    final childOrder =
+        ((json['child_order'] ?? json['order']) as num?)?.toInt() ?? 0;
 
     return TaskModel(
       id: 'todoist_${json['id']}',
-      title: json['content'] as String,
+      title: (json['content'] as String? ?? '').trim(),
       description: json['description'] as String?,
       dueDate: dueDate,
-      priority: todoistPriority,
+      priority: fromTodoistPriority(rawPriority),
       label: label,
-      projectName: json['project_id']?.toString(),
-      isCompleted: json['is_completed'] as bool? ?? false,
+      projectName: projectId != null
+          ? (projectNamesById[projectId] ?? projectId)
+          : null,
+      projectId: projectId,
+      parentId: cleanParentId != null ? 'todoist_$cleanParentId' : null,
+      todoistParentId: cleanParentId,
+      sortOrder: childOrder,
+      isCompleted: (json['is_completed'] as bool? ?? false) ||
+          (json['checked'] as bool? ?? false),
       source: 'todoist',
       todoistId: json['id']?.toString(),
     );

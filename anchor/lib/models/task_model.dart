@@ -7,6 +7,10 @@ class TaskModel {
   final int priority;
   final String? label;
   final String? projectName;
+  final String? projectId;
+  final String? parentId;
+  final String? todoistParentId;
+  final int sortOrder;
   final bool isCompleted;
   final DateTime? completedAt;
   final bool isRecurring;
@@ -22,6 +26,10 @@ class TaskModel {
     this.priority = 4,
     this.label,
     this.projectName,
+    this.projectId,
+    this.parentId,
+    this.todoistParentId,
+    this.sortOrder = 0,
     this.isCompleted = false,
     this.completedAt,
     this.isRecurring = false,
@@ -69,6 +77,10 @@ class TaskModel {
     int? priority,
     String? label,
     String? projectName,
+    String? projectId,
+    String? parentId,
+    String? todoistParentId,
+    int? sortOrder,
     bool? isCompleted,
     DateTime? completedAt,
     bool? isRecurring,
@@ -84,6 +96,10 @@ class TaskModel {
       priority: priority ?? this.priority,
       label: label ?? this.label,
       projectName: projectName ?? this.projectName,
+      projectId: projectId ?? this.projectId,
+      parentId: parentId ?? this.parentId,
+      todoistParentId: todoistParentId ?? this.todoistParentId,
+      sortOrder: sortOrder ?? this.sortOrder,
       isCompleted: isCompleted ?? this.isCompleted,
       completedAt: completedAt ?? this.completedAt,
       isRecurring: isRecurring ?? this.isRecurring,
@@ -102,6 +118,10 @@ class TaskModel {
       'priority': priority,
       'label': label,
       'projectName': projectName,
+      'projectId': projectId,
+      'parentId': parentId,
+      'todoistParentId': todoistParentId,
+      'sortOrder': sortOrder,
       'isCompleted': isCompleted,
       'completedAt': completedAt?.toIso8601String(),
       'isRecurring': isRecurring,
@@ -120,6 +140,10 @@ class TaskModel {
       priority: json['priority'] as int? ?? 4,
       label: json['label'] as String?,
       projectName: json['projectName'] as String?,
+      projectId: json['projectId'] as String?,
+      parentId: json['parentId'] as String?,
+      todoistParentId: json['todoistParentId'] as String?,
+      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
       isCompleted: json['isCompleted'] as bool? ?? false,
       completedAt: json['completedAt'] != null ? DateTime.parse(json['completedAt'] as String) : null,
       isRecurring: json['isRecurring'] as bool? ?? false,

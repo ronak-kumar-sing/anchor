@@ -16,41 +16,39 @@ class StreakSummaryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            habitName,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+          Expanded(
+            child: Text(
+              habitName,
+              style: AnchorTheme.display(17),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(height: 4.0),
+          const SizedBox(width: 12),
           Row(
             children: [
               Text(
-                "${daysLeft}d left",
+                '${daysLeft}d left',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: primaryColor,
-                  fontWeight: FontWeight.w600,
+                  color: AnchorTheme.accent,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                " · ",
+                ' · ',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: AnchorTheme.textMuted,
                 ),
               ),
               Text(
-                "${percentage.toInt()}%",
+                '${percentage.toInt()}%',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                  color: AnchorTheme.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),

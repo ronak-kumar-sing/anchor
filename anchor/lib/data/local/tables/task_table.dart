@@ -26,6 +26,15 @@ class Tasks extends Table {
   /// Todoist project ID (for syncing).
   TextColumn get todoistProjectId => text().nullable()();
 
+  /// Parent task ID (`todoist_<parent>` or local ID) for subtasks.
+  TextColumn get parentId => text().nullable()();
+
+  /// Remote Todoist parent task ID (for pushing subtasks).
+  TextColumn get todoistParentId => text().nullable()();
+
+  /// Display order within parent or project (`child_order` from Todoist).
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
   /// Whether the task is completed.
   BoolColumn get isCompleted => boolean().withDefault(const Constant(false))();
 

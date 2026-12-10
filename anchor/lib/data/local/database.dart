@@ -33,7 +33,7 @@ class AnchorDatabase extends _$AnchorDatabase {
   AnchorDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -60,6 +60,12 @@ class AnchorDatabase extends _$AnchorDatabase {
           if (from < 5) {
             // v4 → v5: add independenceStartDate to AppSettings
             await m.addColumn(appSettings, appSettings.independenceStartDate);
+          }
+          if (from < 6) {
+            // v5 → v6: add subtask hierarchy & sort order to Tasks
+            await m.addColumn(tasks, tasks.parentId);
+            await m.addColumn(tasks, tasks.todoistParentId);
+            await m.addColumn(tasks, tasks.sortOrder);
           }
         },
       );

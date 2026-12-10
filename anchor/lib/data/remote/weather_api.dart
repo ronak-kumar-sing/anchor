@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 class WeatherApi {
   final Dio _dio;
 
-  WeatherApi({Dio? dio}) : _dio = dio ?? Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
+  WeatherApi({Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 4),
+              receiveTimeout: const Duration(seconds: 4),
+            ));
 
   /// Get current weather for coordinates.
   Future<WeatherData?> getCurrentWeather({

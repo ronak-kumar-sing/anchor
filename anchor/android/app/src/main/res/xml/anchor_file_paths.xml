@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="anchor_cache" path="." />
+    <files-path name="anchor_files" path="." />
+    <external-path name="anchor_external" path="." />
+</paths>

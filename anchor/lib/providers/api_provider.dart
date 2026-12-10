@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/local/local_ai_service.dart';
 import '../data/remote/gemini_api.dart';
 import '../data/remote/todoist_api.dart';
 import '../data/remote/weather_api.dart';
@@ -10,9 +11,15 @@ final todoistApiProvider = Provider<TodoistApi>((ref) {
   return TodoistApi();
 });
 
-/// Gemini API client provider.
+/// On-device GGUF & local Ollama coordinator provider.
+final localAiServiceProvider = ChangeNotifierProvider<LocalAiService>((ref) {
+  return LocalAiService();
+});
+
+/// Unified AI client provider (Local On-Device / Ollama / Cloud Gemini).
 final geminiApiProvider = Provider<GeminiApi>((ref) {
-  return GeminiApi();
+  final localAi = ref.read(localAiServiceProvider);
+  return GeminiApi(localAi: localAi);
 });
 
 /// Weather API client provider.

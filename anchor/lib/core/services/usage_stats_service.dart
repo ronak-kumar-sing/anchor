@@ -3,7 +3,23 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Service for interacting with Android UsageStatsManager via platform channel.
+class MacScreenTimeInfo {
+  final bool hasFullDiskAccess;
+  final String source; // 'knowledgec' | 'live_session'
+  final String frontmostAppName;
+  final String frontmostBundleId;
+  final bool isIdle;
+
+  const MacScreenTimeInfo({
+    this.hasFullDiskAccess = false,
+    this.source = 'live_session',
+    this.frontmostAppName = '',
+    this.frontmostBundleId = '',
+    this.isIdle = false,
+  });
+}
+
+/// Service for interacting with Android UsageStatsManager / macOS KnowledgeC & NSWorkspace tracker.
 ///
 /// Provides methods to:
 /// - Check if usage stats permission is granted
@@ -20,15 +36,12 @@ class UsageStatsService {
   factory UsageStatsService() => _instance;
   UsageStatsService._internal();
 
+  static bool get _supportsUsage =>
+      !kIsWeb && (Platform.isAndroid || Platform.isMacOS);
+
   /// Check if the app has been granted usage stats permission.
-  ///
-  /// On Android, `PACKAGE_USAGE_STATS` is a special permission that cannot
-  /// be requested via the normal runtime permission dialog. The user must
-  /// manually enable it in Settings > Apps > Special app access > Usage access.
-  ///
-  /// Returns `true` if granted, `false` otherwise (or on non-Android platforms).
   Future<bool> hasPermission() async {
-    if (kIsWeb || !Platform.isAndroid) return false;
+    if (!_supportsUsage) return false;
     try {
       final granted = await _channel.invokeMethod<bool>('checkUsageStatsPermission');
       return granted ?? false;
@@ -43,7 +56,7 @@ class UsageStatsService {
   /// The user must manually toggle the permission on. Call [hasPermission]
   /// after the user returns to check if they granted it.
   Future<void> requestPermission() async {
-    if (kIsWeb || !Platform.isAndroid) return;
+    if (!_supportsUsage) return;
     try {
       await _channel.invokeMethod('requestUsageStatsPermission');
     } catch (e) {
@@ -58,7 +71,7 @@ class UsageStatsService {
   ///
   /// Returns empty list if permission is not granted or on non-Android.
   Future<List<AppUsageStat>> getUsageStats(DateTime start, DateTime end) async {
-    if (kIsWeb || !Platform.isAndroid) return [];
+    if (!_supportsUsage) return [];
     try {
       final result = await _channel.invokeListMethod<Map>('getUsageStats', {
         'startTime': start.millisecondsSinceEpoch,
@@ -78,7 +91,7 @@ class UsageStatsService {
   ///
   /// Returns empty list if permission is not granted or on non-Android.
   Future<List<UsageEvent>> getUsageEvents(DateTime start, DateTime end) async {
-    if (kIsWeb || !Platform.isAndroid) return [];
+    if (!_supportsUsage) return [];
     try {
       final result = await _channel.invokeListMethod<Map>('getUsageEvents', {
         'startTime': start.millisecondsSinceEpoch,
@@ -100,6 +113,33 @@ class UsageStatsService {
     return getUsageStats(start, now);
   }
 
+  Future<MacScreenTimeInfo> getMacScreenTimeInfo() async {
+    if (kIsWeb || !Platform.isMacOS) return const MacScreenTimeInfo();
+    try {
+      final res = await _channel
+          .invokeMapMethod<String, dynamic>('getScreenTimeInfo');
+      if (res == null) return const MacScreenTimeInfo();
+      return MacScreenTimeInfo(
+        hasFullDiskAccess: res['hasFullDiskAccess'] as bool? ?? false,
+        source: res['source'] as String? ?? 'live_session',
+        frontmostAppName: res['frontmostAppName'] as String? ?? '',
+        frontmostBundleId: res['frontmostBundleId'] as String? ?? '',
+        isIdle: res['isIdle'] as bool? ?? false,
+      );
+    } catch (_) {
+      return const MacScreenTimeInfo();
+    }
+  }
+
+  Future<bool> openFullDiskAccessSettings() async {
+    if (kIsWeb || !Platform.isMacOS) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openFullDiskAccess') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Watch for permission changes by polling.
   ///
   /// [interval] controls how often to check. Useful to detect when
@@ -111,7 +151,7 @@ class UsageStatsService {
     Duration interval = const Duration(seconds: 1),
     int maxAttempts = 30,
   }) async* {
-    if (kIsWeb || !Platform.isAndroid) {
+    if (!_supportsUsage) {
       yield false;
       return;
     }
@@ -127,11 +167,13 @@ class UsageStatsService {
 /// Aggregated usage stat for a single app.
 class AppUsageStat {
   final String packageName;
+  final String? displayName;
   final int totalTimeInForegroundMs;
   final DateTime? lastTimeUsed;
 
   AppUsageStat({
     required this.packageName,
+    this.displayName,
     required this.totalTimeInForegroundMs,
     this.lastTimeUsed,
   });
@@ -139,9 +181,16 @@ class AppUsageStat {
   /// Total time in foreground in minutes.
   int get totalMinutes => totalTimeInForegroundMs ~/ 60000;
 
+  String get effectiveName {
+    final clean = (displayName ?? '').trim();
+    if (clean.isNotEmpty) return clean;
+    return getAppDisplayName(packageName);
+  }
+
   factory AppUsageStat.fromMap(Map map) {
     return AppUsageStat(
       packageName: map['packageName'] as String? ?? '',
+      displayName: map['displayName'] as String?,
       totalTimeInForegroundMs: map['totalTimeInForeground'] as int? ?? 0,
       lastTimeUsed: map['lastTimeUsed'] != null
           ? DateTime.fromMillisecondsSinceEpoch(map['lastTimeUsed'] as int)
@@ -188,6 +237,18 @@ class UsageEvent {
 /// Human-readable app names for common packages.
 final Map<String, String> _appNameMap = {
   'com.whatsapp': 'WhatsApp',
+  'com.whatsapp.w4b': 'WA Business',
+  'com.pubg.imobile': 'BGMI',
+  'com.pubg.krmobile': 'BGMI KR',
+  'com.tencent.ig': 'PUBG Mobile',
+  'com.dts.freefireth': 'Free Fire',
+  'com.dts.freefiremax': 'Free Fire MAX',
+  'com.activision.callofduty.shooter': 'COD Mobile',
+  'com.supercell.clashofclans': 'Clash of Clans',
+  'com.supercell.brawlstars': 'Brawl Stars',
+  'com.roblox.client': 'Roblox',
+  'com.mojang.minecraftpe': 'Minecraft',
+  'com.google.android.apps.bard': 'Google Gemini',
   'com.instagram.android': 'Instagram',
   'com.facebook.katana': 'Facebook',
   'com.facebook.orca': 'Messenger',
@@ -224,6 +285,37 @@ final Map<String, String> _appNameMap = {
   'com.google.android.deskclock': 'Clock',
   'com.google.android.music': 'Music',
   'com.google.android.videos': 'Videos',
+  // Common macOS bundle IDs
+  'com.google.Chrome': 'Google Chrome',
+  'company.thebrowser.Browser': 'Arc',
+  'com.brave.Browser': 'Brave',
+  'com.apple.Safari': 'Safari',
+  'org.mozilla.firefox': 'Firefox',
+  'com.microsoft.VSCode': 'VS Code',
+  'com.todesktop.230313mzl4w4u92': 'Cursor',
+  'com.apple.dt.Xcode': 'Xcode',
+  'com.apple.Terminal': 'Terminal',
+  'com.googlecode.iterm2': 'iTerm2',
+  'dev.warp.Warp-Stable': 'Warp',
+  'com.google.antigravity': 'Antigravity',
+  'com.openai.chat': 'ChatGPT',
+  'com.anthropic.claudefordesktop': 'Claude',
+  'com.tinyspeck.slackmacgap': 'Slack',
+  'com.hnc.Discord': 'Discord',
+  'com.spotify.client': 'Spotify',
+  'com.apple.finder': 'Finder',
+  'com.apple.Notes': 'Notes',
+  'com.apple.mail': 'Mail',
+  'com.apple.MobileSMS': 'Messages',
+  'com.apple.systempreferences': 'System Settings',
+  'com.example.anchor': 'Anchor',
+  'notion.id': 'Notion',
+  'md.obsidian': 'Obsidian',
+  'com.figma.Desktop': 'Figma',
+  'us.zoom.xos': 'Zoom',
+  'ru.keepcoder.Telegram': 'Telegram',
+  'net.whatsapp.WhatsApp': 'WhatsApp',
+  'com.valvesoftware.steam': 'Steam',
 };
 
 /// Get a human-readable app name from a package name.
@@ -271,6 +363,26 @@ String getDefaultCategory(String packageName) {
     'com.trello',
     'com.evernote',
     'com.google.android.apps.nbu.files', // Files
+    // macOS productivity apps
+    'com.microsoft.VSCode',
+    'com.todesktop.230313mzl4w4u92', // Cursor
+    'com.apple.dt.Xcode',
+    'com.apple.Terminal',
+    'com.googlecode.iterm2',
+    'dev.warp.Warp-Stable',
+    'com.jetbrains',
+    'com.google.antigravity',
+    'com.openai.chat',
+    'com.anthropic.claudefordesktop',
+    'com.tinyspeck.slackmacgap',
+    'com.figma.Desktop',
+    'md.obsidian',
+    'notion.id',
+    'com.postmanlabs.mac',
+    'com.apple.Notes',
+    'com.apple.iWork',
+    'us.zoom.xos',
+    'com.example.anchor',
   ];
 
   final distracted = [
@@ -312,9 +424,21 @@ String getDefaultCategory(String packageName) {
     'com.soundcloud.android',
     'com.shazam.android',
     'com.audible.application',
+    // macOS distraction apps
+    'com.hnc.Discord',
+    'com.spotify.client',
+    'com.apple.TV',
+    'com.apple.Music',
+    'ru.keepcoder.Telegram',
+    'net.whatsapp.WhatsApp',
   ];
 
   final games = [
+    'com.valvesoftware.steam',
+    'com.epicgames',
+    'com.riotgames',
+    'com.roblox.RobloxPlayer',
+    'com.mojang.minecraftlauncher',
     'com.roblox.client',
     'com.supercell.clashofclans',
     'com.supercell.brawlstars',
@@ -327,8 +451,12 @@ String getDefaultCategory(String packageName) {
     'com.dts.freefireth',
     'com.dts.freefiremax',
     'com.pubg.imobile',
-    'com.mojang.minecraftpe',
+    'com.pubg.krmobile',
     'com.tencent.ig', // PUBG Mobile
+    'com.mojang.minecraftpe',
+    'com.innersloth.spacemafia',
+    'com.mobile.legends',
+    'com.kitkagames.fallbuddies',
   ];
 
   for (final prefix in productive) {

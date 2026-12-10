@@ -31,7 +31,7 @@ void callbackDispatcher() {
 class BackgroundService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
 
-  static Future<void> initialize() async {
+  static Future<void> initialize({bool initializeWorkmanager = true}) async {
     const initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/ic_launcher');
     const initializationSettingsDarwin = DarwinInitializationSettings();
     const initializationSettings = InitializationSettings(
@@ -41,10 +41,12 @@ class BackgroundService {
     );
     await _notifications.initialize(initializationSettings);
 
-    await Workmanager().initialize(
-      callbackDispatcher,
-      isInDebugMode: false,
-    );
+    if (initializeWorkmanager) {
+      await Workmanager().initialize(
+        callbackDispatcher,
+        isInDebugMode: false,
+      );
+    }
 
     await Workmanager().registerPeriodicTask(
       "1",

@@ -12,43 +12,49 @@ class AnchorBackground extends StatelessWidget {
       color: AnchorTheme.background,
       child: Stack(
         children: [
-          // Background blobs
-          Positioned(
-            top: -100,
-            left: -100,
-            child: Container(
-              width: 400,
-              height: 400,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AnchorTheme.accent.withOpacity(0.05),
-                    AnchorTheme.background.withOpacity(0),
-                  ],
-                ),
+          RepaintBoundary(
+            child: IgnorePointer(
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -120,
+                    left: -100,
+                    child: Container(
+                      width: 420,
+                      height: 420,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            AnchorTheme.accent.withValues(alpha: 0.05),
+                            AnchorTheme.background.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -160,
+                    right: -80,
+                    child: Container(
+                      width: 480,
+                      height: 480,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            AnchorTheme.statusBlue.withValues(alpha: 0.04),
+                            AnchorTheme.background.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          Positioned(
-            bottom: -150,
-            right: -50,
-            child: Container(
-              width: 500,
-              height: 500,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AnchorTheme.accent.withOpacity(0.03),
-                    AnchorTheme.background.withOpacity(0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Content
-          SafeArea(child: child),
+          SafeArea(bottom: false, child: child),
         ],
       ),
     );

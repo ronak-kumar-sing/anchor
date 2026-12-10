@@ -1,0 +1,289 @@
+import crypto from 'node:crypto';
+import { get, list, put } from '@vercel/blob';
+
+const memoryStore = globalThis.__anchorMemoryStore || new Map();
+globalThis.__anchorMemoryStore = memoryStore;
+
+function deriveKeys(syncKey) {
+  const hash = crypto.createHash('sha256').update(syncKey).digest('hex');
+  const aesKey = crypto.createHash('sha256').update(`anchor-vault:${syncKey}`).digest();
+  return { hash, aesKey, blobPath: `workspaces/${hash}.enc.json` };
+}
+
+function encryptPayload(obj, aesKey) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', aesKey, iv);
+  const plaintext = Buffer.from(JSON.stringify(obj), 'utf8');
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return JSON.stringify({
+    v: 1,
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    data: ciphertext.toString('base64'),
+  });
+}
+
+function decryptPayload(rawJson, aesKey) {
+  const envelope = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+  if (!envelope || !envelope.iv || !envelope.tag || !envelope.data) {
+    return null;
+  }
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    aesKey,
+    Buffer.from(envelope.iv, 'base64'),
+  );
+  decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(envelope.data, 'base64')),
+    decipher.final(),
+  ]);
+  return JSON.parse(decrypted.toString('utf8'));
+}
+
+function hasBlobStore() {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+}
+
+async function loadWorkspace(blobPath, aesKey) {
+  if (hasBlobStore()) {
+    try {
+      const found = await list({ prefix: blobPath, limit: 1 });
+      const blob = found.blobs.find((b) => b.pathname === blobPath);
+      if (!blob) return null;
+      const result = await get(blob.url, { access: 'private' });
+      if (!result || !result.stream) return null;
+      const text = await new Response(result.stream).text();
+      return decryptPayload(text, aesKey);
+    } catch (e) {
+      console.error('Blob read fallback:', e?.message || e);
+    }
+  }
+  const raw = memoryStore.get(blobPath);
+  return raw ? decryptPayload(raw, aesKey) : null;
+}
+
+async function saveWorkspace(blobPath, state, aesKey) {
+  const encrypted = encryptPayload(state, aesKey);
+  if (hasBlobStore()) {
+    await put(blobPath, encrypted, {
+      access: 'private',
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+    return 'vercel-blob';
+  }
+  memoryStore.set(blobPath, encrypted);
+  return 'memory-fallback';
+}
+
+function mergeById(existingList = [], incomingList = [], idField = 'id') {
+  const map = new Map();
+  for (const item of existingList) {
+    if (item && item[idField] != null) map.set(String(item[idField]), item);
+  }
+  for (const item of incomingList) {
+    if (!item || item[idField] == null) continue;
+    const key = String(item[idField]);
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, item);
+      continue;
+    }
+    const prevTs = Number(prev.updatedAtMs || 0);
+    const nextTs = Number(item.updatedAtMs || 0);
+    map.set(key, nextTs >= prevTs ? { ...prev, ...item } : { ...item, ...prev });
+  }
+  return Array.from(map.values());
+}
+
+function mergeJournal(existingList = [], incomingList = []) {
+  const map = new Map();
+  for (const item of existingList) {
+    const k = String(item?.dateKey || item?.id || '');
+    if (k) map.set(k, item);
+  }
+  for (const item of incomingList) {
+    const k = String(item?.dateKey || item?.id || '');
+    if (!k) continue;
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, item);
+      continue;
+    }
+    map.set(k, {
+      ...prev,
+      ...item,
+      sleepRating: item.sleepRating ?? prev.sleepRating ?? null,
+      energyRating: item.energyRating ?? prev.energyRating ?? null,
+      focusRating: item.focusRating ?? prev.focusRating ?? null,
+      moodRating: item.moodRating ?? prev.moodRating ?? null,
+      reflection:
+        (item.reflection && item.reflection.length >= (prev.reflection || '').length)
+          ? item.reflection
+          : (prev.reflection ?? item.reflection),
+      moodNote:
+        (item.moodNote && item.moodNote.length >= (prev.moodNote || '').length)
+          ? item.moodNote
+          : (prev.moodNote ?? item.moodNote),
+      dailyIntention: item.dailyIntention || prev.dailyIntention || null,
+      endOfDayNote: item.endOfDayNote || prev.endOfDayNote || null,
+      tasksCompleted: Math.max(Number(prev.tasksCompleted || 0), Number(item.tasksCompleted || 0)),
+    });
+  }
+  return Array.from(map.values());
+}
+
+function mergeApiConfig(prev = {}, next = {}) {
+  const prevTs = Number(prev.updatedAtMs || 0);
+  const nextTs = Number(next.updatedAtMs || 0);
+  const newer = nextTs >= prevTs ? next : prev;
+  const older = nextTs >= prevTs ? prev : next;
+  const keys = [
+    'todoistApiToken',
+    'geminiApiKey',
+    'geminiModel',
+    'weatherCity',
+    'weatherLat',
+    'weatherLon',
+    'newsCategory',
+    'independenceLabel',
+    'independenceDate',
+    'independenceStartDate',
+    'distractionLimitMinutes',
+    'userName',
+    'whatsappDigestEnabled',
+    'ollamaUrl',
+    'aiMode',
+    'mcpExternalUrl',
+    'appUpdateManifestUrl',
+  ];
+  const merged = { ...older, ...newer };
+  for (const k of keys) {
+    const nVal = newer[k];
+    const oVal = older[k];
+    const isEmpty = nVal === undefined || nVal === null || nVal === '';
+    if (isEmpty && oVal !== undefined && oVal !== null && oVal !== '') {
+      merged[k] = oVal;
+    }
+  }
+  merged.updatedAtMs = Math.max(prevTs, nextTs);
+  return merged;
+}
+
+function mergeWorkspace(prev, incoming, body) {
+  const base = prev || {
+    apiConfig: {},
+    tasks: [],
+    journal: [],
+    progressDimensions: [],
+    progressValues: [],
+    placements: [],
+    focusGuard: {},
+    smarterPhone: {},
+    phoneStats: {},
+    devices: [],
+  };
+
+  const mergedDevices = mergeById(
+    base.devices || [],
+    body.deviceId
+      ? [
+          {
+            id: body.deviceId,
+            name: body.deviceName || body.deviceId,
+            platform: body.platform || 'unknown',
+            lastSeenIso: new Date().toISOString(),
+            updatedAtMs: Date.now(),
+          },
+        ]
+      : [],
+    'id',
+  );
+
+  const prevFgTs = Number(base.focusGuard?.updatedAtMs || 0);
+  const nextFgTs = Number(incoming.focusGuard?.updatedAtMs || 0);
+  const mergedFocusGuard =
+    nextFgTs >= prevFgTs
+      ? { ...(base.focusGuard || {}), ...(incoming.focusGuard || {}) }
+      : { ...(incoming.focusGuard || {}), ...(base.focusGuard || {}) };
+
+  const prevSpTs = Number(base.smarterPhone?.updatedAtMs || 0);
+  const nextSpTs = Number(incoming.smarterPhone?.updatedAtMs || 0);
+  const mergedSmarterPhone =
+    nextSpTs >= prevSpTs
+      ? { ...(base.smarterPhone || {}), ...(incoming.smarterPhone || {}) }
+      : { ...(incoming.smarterPhone || {}), ...(base.smarterPhone || {}) };
+
+  const prevPhoneTs = Number(base.phoneStats?.updatedAtMs || 0);
+  const nextPhoneTs = Number(incoming.phoneStats?.updatedAtMs || 0);
+  const mergedPhoneStats =
+    nextPhoneTs >= prevPhoneTs && incoming.phoneStats
+      ? { ...(base.phoneStats || {}), ...(incoming.phoneStats || {}) }
+      : (base.phoneStats || incoming.phoneStats || {});
+
+  return {
+    apiConfig: mergeApiConfig(base.apiConfig, incoming.apiConfig),
+    tasks: mergeById(base.tasks, incoming.tasks, 'id'),
+    journal: mergeJournal(base.journal, incoming.journal),
+    progressDimensions: mergeById(base.progressDimensions, incoming.progressDimensions, 'id'),
+    progressValues: mergeById(base.progressValues, incoming.progressValues, 'id'),
+    placements: mergeById(base.placements, incoming.placements, 'id'),
+    focusGuard: mergedFocusGuard,
+    smarterPhone: mergedSmarterPhone,
+    phoneStats: mergedPhoneStats,
+    devices: mergedDevices,
+    updatedAtIso: new Date().toISOString(),
+  };
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
+  const syncKey = String(req.headers['x-anchor-sync-key'] || req.query?.syncKey || '').trim();
+  if (syncKey.length < 8) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Missing or short x-anchor-sync-key header (minimum 8 characters)',
+    });
+  }
+
+  const { aesKey, blobPath } = deriveKeys(syncKey);
+
+  try {
+    const existing = await loadWorkspace(blobPath, aesKey);
+    if (req.method === 'GET') {
+      return res.status(200).json({
+        ok: true,
+        storage: hasBlobStore() ? 'vercel-blob' : 'memory-fallback',
+        workspace: existing || null,
+        serverTimestamp: new Date().toISOString(),
+      });
+    }
+
+    if (req.method === 'POST') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const incoming = body.payload || body;
+      const merged = mergeWorkspace(existing, incoming, body);
+      const storageBackend = await saveWorkspace(blobPath, merged, aesKey);
+      return res.status(200).json({
+        ok: true,
+        storage: storageBackend,
+        workspace: merged,
+        serverTimestamp: new Date().toISOString(),
+      });
+    }
+
+    return res.status(405).json({ ok: false, error: 'Method not allowed' });
+  } catch (err) {
+    console.error('Sync endpoint error:', err);
+    return res.status(500).json({
+      ok: false,
+      error: err?.message || 'Internal server error',
+    });
+  }
+}

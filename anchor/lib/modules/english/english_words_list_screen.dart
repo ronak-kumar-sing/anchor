@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/design/anchor_theme.dart';
-import '../../core/widgets/glass_card.dart';
-import 'english_word_model.dart';
+import '../../core/responsive/desktop_scaffold.dart';
+import '../../core/widgets/anchor_background.dart';
+import '../../core/widgets/slice_widgets.dart';
 import 'english_provider.dart';
 import 'english_test_screen.dart';
+import 'english_word_model.dart';
 
 class EnglishWordsListScreen extends ConsumerWidget {
   final List<EnglishWord> words;
@@ -18,189 +20,164 @@ class EnglishWordsListScreen extends ConsumerWidget {
     final englishState = ref.watch(englishProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF050505),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ─── Header ───
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  const SizedBox(width: 8),
-                  Text("Today's Words", style: AnchorTheme.display(20)),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AnchorTheme.accent.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      "${words.length} Words",
-                      style: AnchorTheme.label(11, color: AnchorTheme.accent),
-                    ),
+      backgroundColor: AnchorTheme.background,
+      body: AnchorBackground(
+        child: DesktopMaxWidth(
+          maxContentWidth: 820,
+          horizontalPadding: 0,
+          child: Column(
+            children: [
+              AnchorPageHeader(
+                eyebrow: 'DAILY VOCABULARY',
+                title: "Today's Words",
+                onBack: () => Navigator.pop(context),
+                actions: [
+                  StatusPill(
+                    label: '${words.length} WORDS',
+                    color: AnchorTheme.accent,
                   ),
                 ],
               ),
-            ),
-            
-            // Divider
-            Container(
-              height: 1,
-              color: Colors.white.withOpacity(0.08),
-            ),
-
-            // ─── Words List ───
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.all(20),
-                itemCount: words.length,
-                itemBuilder: (context, index) {
-                  final word = words[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: GlassCard(
-                      variant: GlassVariant.surface,
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                word.word,
-                                style: AnchorTheme.display(22, color: Colors.white),
-                              ),
-                              const SizedBox(width: 8),
-                              if (word.pronunciation.isNotEmpty)
-                                Text(
-                                  "/${word.pronunciation}/",
-                                  style: AnchorTheme.label(12, color: Colors.white60),
-                                ),
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.05),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: Colors.white.withOpacity(0.08)),
-                                ),
-                                child: Text(
-                                  word.topic.toUpperCase(),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
-                                    color: AnchorTheme.textSecondary,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            word.meaning,
-                            style: AnchorTheme.body(14, color: Colors.white.withOpacity(0.85)),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.03),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.white.withOpacity(0.05)),
-                            ),
-                            child: Text(
-                              '"${word.exampleSentence}"',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                fontStyle: FontStyle.italic,
-                                color: Colors.white.withOpacity(0.55),
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // ─── Sticky Footer (Test Button) ───
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0C0C0C),
-                border: Border(top: BorderSide(color: Colors.white.withOpacity(0.08), width: 1)),
-              ),
-              child: englishState.testTaken
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: words.length,
+                  itemBuilder: (context, index) {
+                    final word = words[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: CleanCard(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              "Today's Score",
-                              style: AnchorTheme.label(12, color: Colors.white60),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  word.word,
+                                  style: AnchorTheme.display(21),
+                                ),
+                                const SizedBox(width: 8),
+                                if (word.pronunciation.isNotEmpty)
+                                  Expanded(
+                                    child: Text(
+                                      '/${word.pronunciation}/',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.5,
+                                        color: AnchorTheme.textMuted,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  )
+                                else
+                                  const Spacer(),
+                                StatusPill(
+                                  label: word.topic.toUpperCase(),
+                                  color: AnchorTheme.textSecondary,
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 8),
                             Text(
-                              "${englishState.testScore} / 10",
-                              style: AnchorTheme.display(20, color: AnchorTheme.accent),
+                              word.meaning,
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                color: AnchorTheme.textPrimary,
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AnchorTheme.cardInset,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AnchorTheme.cardBorder),
+                              ),
+                              child: Text(
+                                '"${word.exampleSentence}"',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontStyle: FontStyle.italic,
+                                  color: AnchorTheme.textSecondary,
+                                  height: 1.5,
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white.withOpacity(0.08),
-                            foregroundColor: Colors.white,
-                            side: BorderSide(color: Colors.white.withOpacity(0.1)),
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  16 + MediaQuery.of(context).padding.bottom,
+                ),
+                decoration: const BoxDecoration(
+                  color: AnchorTheme.backgroundDeep,
+                  border: Border(top: BorderSide(color: AnchorTheme.cardBorder)),
+                ),
+                child: englishState.testTaken
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "TODAY'S SCORE",
+                                style: GoogleFonts.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.2,
+                                  color: AnchorTheme.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${englishState.testScore} / ${words.length}',
+                                style: AnchorTheme.display(20,
+                                    color: AnchorTheme.accent),
+                              ),
+                            ],
                           ),
-                          onPressed: () {
+                          PrimaryButton(
+                            'Retake Quiz',
+                            () {
+                              Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => EnglishTestScreen(words: words),
+                              ));
+                            },
+                            isOutlined: true,
+                          ),
+                        ],
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: PrimaryButton(
+                          "Take Today's Quiz",
+                          () {
                             Navigator.of(context).push(MaterialPageRoute(
                               builder: (_) => EnglishTestScreen(words: words),
                             ));
                           },
-                          child: Text("Retake Test", style: AnchorTheme.body(13, weight: FontWeight.w600)),
-                        ),
-                      ],
-                    )
-                  : SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AnchorTheme.accent,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => EnglishTestScreen(words: words),
-                          ));
-                        },
-                        child: Text(
-                          "Take Today's Test",
-                          style: AnchorTheme.body(14, color: Colors.black, weight: FontWeight.w600),
+                          icon: Icons.quiz_outlined,
                         ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

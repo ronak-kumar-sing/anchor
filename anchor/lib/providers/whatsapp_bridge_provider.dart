@@ -98,3 +98,10 @@ final unprocessedMessageCountsProvider = StreamProvider<Map<String, int>>((ref) 
   final dao = ref.watch(whatsappDaoProvider);
   return dao.watchUnprocessedMessageCountsByGroup();
 });
+
+/// Recent captured Android WhatsApp raw messages (newest first).
+final recentWhatsappRawMessagesProvider =
+    StreamProvider<List<WhatsappRawMessage>>((ref) {
+  final dao = ref.watch(whatsappDaoProvider);
+  return dao.watchRecentRawMessages(limit: 40);
+});

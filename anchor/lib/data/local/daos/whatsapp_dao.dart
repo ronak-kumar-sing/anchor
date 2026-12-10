@@ -85,6 +85,12 @@ class WhatsappDao extends DatabaseAccessor<AnchorDatabase>
     return into(whatsappGroups).insertOnConflictUpdate(group);
   }
 
+  /// Get a single WhatsApp group by JID, if present.
+  Future<WhatsappGroup?> getGroupByJid(String jid) {
+    return (select(whatsappGroups)..where((g) => g.jid.equals(jid)))
+        .getSingleOrNull();
+  }
+
   /// Get all known WhatsApp groups.
   Future<List<WhatsappGroup>> getAllGroups() {
     return (select(whatsappGroups)
@@ -165,6 +171,16 @@ class WhatsappDao extends DatabaseAccessor<AnchorDatabase>
     await (update(whatsappRawMessages)
       ..where((m) => m.id.isIn(ids)))
         .write(const WhatsappRawMessagesCompanion(isProcessed: Value(true)));
+  }
+
+  /// Watch recent captured raw messages (newest first).
+  Stream<List<WhatsappRawMessage>> watchRecentRawMessages({int limit = 40}) {
+    return (select(whatsappRawMessages)
+      ..orderBy([
+        (m) => OrderingTerm(expression: m.timestamp, mode: OrderingMode.desc),
+      ])
+      ..limit(limit))
+        .watch();
   }
 
   /// Delete raw messages older than [days] days.

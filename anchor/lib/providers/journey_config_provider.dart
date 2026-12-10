@@ -1,7 +1,10 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/streak/models/streak_day.dart';
+import '../features/streak/services/streak_calculator.dart';
 import 'database_provider.dart';
 import 'settings_provider.dart';
+import 'task_provider.dart';
 
 /// Central configuration for the independence journey.
 class JourneyConfig {
@@ -11,6 +14,7 @@ class JourneyConfig {
   final int daysRemaining;
   final double progress;
   final String label;
+  final bool isGoalReached;
 
   const JourneyConfig({
     this.goalDate,
@@ -19,17 +23,17 @@ class JourneyConfig {
     this.daysRemaining = 365,
     this.progress = 0.0,
     this.label = 'INDEPENDENCE CLOCK',
+    this.isGoalReached = false,
   });
 
   /// Whether the user has set a custom start date.
   bool get hasStartDate => startDate != null;
+
+  /// Number of days elapsed inside the configured window.
+  int get elapsedDays => (totalDays - daysRemaining).clamp(0, totalDays);
 }
 
 /// Computes the journey configuration from settings.
-///
-/// If the user has set a start date, totalDays is derived from the actual
-/// start date → goal date range. Otherwise a 365-day fallback is used and
-/// the UI should prompt the user to pick a start date.
 final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
   final settings = await ref.watch(settingsProvider.future);
   final now = DateTime.now();
@@ -37,17 +41,32 @@ final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
 
   final goalDate = settings.independenceDate;
   final startDate = settings.independenceStartDate;
-  final label = settings.independenceLabel ?? 'INDEPENDENCE CLOCK';
+  final rawLabel = settings.independenceLabel?.trim();
+  final label = (rawLabel != null && rawLabel.isNotEmpty)
+      ? rawLabel
+      : 'INDEPENDENCE CLOCK';
 
-  final totalDays = (goalDate != null && startDate != null)
-      ? goalDate.difference(startDate).inDays
-      : 365;
+  final int totalDays;
+  if (goalDate != null && startDate != null) {
+    final goalDay = DateTime(goalDate.year, goalDate.month, goalDate.day);
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    totalDays = math.max(1, goalDay.difference(startDay).inDays);
+  } else {
+    totalDays = 365;
+  }
 
-  final daysRemaining = goalDate != null
-      ? goalDate.difference(today).inDays
-      : 365;
+  final int rawRemaining;
+  if (goalDate != null) {
+    final goalDay = DateTime(goalDate.year, goalDate.month, goalDate.day);
+    rawRemaining = goalDay.difference(today).inDays;
+  } else {
+    rawRemaining = 365;
+  }
 
-  final progress = totalDays > 0
+  final bool isGoalReached = goalDate != null && rawRemaining <= 0;
+  final int daysRemaining = math.max(0, rawRemaining);
+
+  final double progress = totalDays > 0
       ? (1.0 - (daysRemaining / totalDays)).clamp(0.0, 1.0)
       : 0.0;
 
@@ -58,36 +77,61 @@ final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
     daysRemaining: daysRemaining,
     progress: progress,
     label: label,
+    isGoalReached: isGoalReached,
   );
 });
 
-/// Focus check-in days across the journey window.
-///
-/// Generates one [StreakDay] per day from the journey start date up to today,
-/// using the actual total days from [journeyConfigProvider]. A day is
-/// considered completed when the user logged a focus rating >= 3.
-///
-/// The intensity blends the focus rating with progress/activity data from the
-/// Progress Page so higher activity results in darker streak cells.
+/// Automatically highlights daily streak progress across the journey window
+/// from journal check-ins, progress metrics, and completed Anchor tasks.
 final streakDaysProvider = FutureProvider<List<StreakDay>>((ref) async {
   final journalDao = ref.watch(journalDaoProvider);
   final progressDao = ref.watch(progressDaoProvider);
   final journey = await ref.watch(journeyConfigProvider.future);
+  final completedTasks =
+      ref.watch(completedTasksProvider).valueOrNull ?? const [];
 
-  final startDate = journey.startDate;
-  final totalDays = journey.totalDays;
-  final endDate = DateTime.now();
-  final endKey = DateTime(endDate.year, endDate.month, endDate.day);
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final totalDays = math.max(1, journey.totalDays);
 
-  if (startDate == null || totalDays <= 0) return const [];
+  final completedTasksByDay = <DateTime, int>{};
+  DateTime? earliestTaskDay;
+  for (final t in completedTasks) {
+    final dt = t.completedAt ?? t.createdAt;
+    final key = DateTime(dt.year, dt.month, dt.day);
+    completedTasksByDay[key] = (completedTasksByDay[key] ?? 0) + 1;
+    if (earliestTaskDay == null || key.isBefore(earliestTaskDay)) {
+      earliestTaskDay = key;
+    }
+  }
 
-  final entries = await journalDao.getEntriesForRange(startDate, endKey);
+  final DateTime effectiveStart;
+  if (journey.startDate != null) {
+    effectiveStart = DateTime(
+      journey.startDate!.year,
+      journey.startDate!.month,
+      journey.startDate!.day,
+    );
+  } else if (journey.goalDate != null) {
+    final goalDay = DateTime(
+      journey.goalDate!.year,
+      journey.goalDate!.month,
+      journey.goalDate!.day,
+    );
+    effectiveStart = goalDay.subtract(Duration(days: totalDays));
+  } else if (earliestTaskDay != null) {
+    effectiveStart = earliestTaskDay;
+  } else {
+    effectiveStart = today;
+  }
+
+  final entries = await journalDao.getEntriesForRange(effectiveStart, today);
   final entryMap = {
-    for (final e in entries)
-      DateTime(e.date.year, e.date.month, e.date.day): e,
+    for (final e in entries) DateTime(e.date.year, e.date.month, e.date.day): e,
   };
 
-  final progressValues = await progressDao.getAllValuesForRange(startDate, endKey);
+  final progressValues =
+      await progressDao.getAllValuesForRange(effectiveStart, today);
   final progressByDay = <DateTime, double>{};
   for (final v in progressValues) {
     final key = DateTime(v.date.year, v.date.month, v.date.day);
@@ -99,32 +143,52 @@ final streakDaysProvider = FutureProvider<List<StreakDay>>((ref) async {
   );
 
   return List<StreakDay>.generate(totalDays, (i) {
-    final date = startDate.add(Duration(days: i));
+    final date = effectiveStart.add(Duration(days: i));
     final dateKey = DateTime(date.year, date.month, date.day);
     final entry = entryMap[dateKey];
-    final isCompleted = entry != null && entry.focusRating != null && entry.focusRating! >= 3;
-
-    final focusIntensity = entry?.focusRating != null
-        ? (entry!.focusRating! / 5.0).clamp(0.0, 1.0)
-        : 0.0;
     final dayTotal = progressByDay[dateKey] ?? 0.0;
-    final activityScore = maxDayTotal > 0
-        ? (dayTotal / maxDayTotal).clamp(0.0, 1.0)
-        : 0.0;
+    final tasksDone = completedTasksByDay[dateKey] ?? 0;
 
-    // Blend focus and activity. If the day has no progress data at all,
-    // fall back to focus-only intensity.
-    final double intensity;
-    if (progressByDay.isEmpty) {
-      intensity = entry?.focusRating != null ? focusIntensity : 1.0;
-    } else {
-      intensity = (focusIntensity * 0.5 + activityScore * 0.5).clamp(0.0, 1.0);
+    final hasJournal = entry != null &&
+        ((entry.focusRating != null && entry.focusRating! >= 1) ||
+            (entry.moodRating != null && entry.moodRating! >= 1) ||
+            (entry.energyRating != null && entry.energyRating! >= 1) ||
+            (entry.sleepRating != null && entry.sleepRating! >= 1) ||
+            (entry.moodNote != null && entry.moodNote!.trim().isNotEmpty) ||
+            (entry.reflection != null &&
+                entry.reflection!.trim().isNotEmpty) ||
+            entry.tasksCompleted > 0);
+    final isCompleted = hasJournal || dayTotal > 0 || tasksDone > 0;
+
+    if (!isCompleted) {
+      return StreakDay(date: date, isCompleted: false, intensity: 0.0);
     }
+
+    final focusScore = entry?.focusRating != null
+        ? (entry!.focusRating! / 5.0).clamp(0.4, 1.0)
+        : 0.6;
+    final activityScore = maxDayTotal > 0
+        ? (dayTotal / maxDayTotal).clamp(0.5, 1.0)
+        : (tasksDone > 0 ? math.min(1.0, 0.55 + tasksDone * 0.15) : 0.65);
+
+    final double intensity = math.max(
+      0.55,
+      ((focusScore * 0.5 + activityScore * 0.5)).clamp(0.55, 1.0),
+    );
 
     return StreakDay(
       date: date,
-      isCompleted: isCompleted,
+      isCompleted: true,
       intensity: intensity,
     );
   });
+});
+
+/// Current consecutive active day streak (counting today or yesterday's unbroken run).
+final currentStreakProvider = FutureProvider<int>((ref) async {
+  final days = await ref.watch(streakDaysProvider.future);
+  final todayStreak = calculateCurrentStreak(days);
+  if (todayStreak > 0) return todayStreak;
+  final yesterday = DateTime.now().subtract(const Duration(days: 1));
+  return calculateCurrentStreak(days, from: yesterday);
 });

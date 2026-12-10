@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../smarterphone/smarterphone_models.dart';
 
 class WallpaperCanvas extends StatelessWidget {
   final int daysRemaining;
@@ -13,6 +15,8 @@ class WallpaperCanvas extends StatelessWidget {
   final double gridScale;
   final double overlayOpacity;
   final String textAlignment; // 'top', 'center', 'bottom'
+  final int currentStreak;
+  final bool monochrome;
 
   const WallpaperCanvas({
     super.key,
@@ -26,6 +30,8 @@ class WallpaperCanvas extends StatelessWidget {
     this.gridScale = 1.0,
     this.overlayOpacity = 0.4,
     this.textAlignment = 'bottom',
+    this.currentStreak = 0,
+    this.monochrome = false,
   });
 
   @override
@@ -50,6 +56,8 @@ class WallpaperCanvas extends StatelessWidget {
           gridScale: gridScale,
           overlayOpacity: overlayOpacity,
           textAlignment: textAlignment,
+          currentStreak: currentStreak,
+          monochrome: monochrome,
         ),
       );
     });
@@ -67,6 +75,8 @@ class _WallpaperLayout extends StatelessWidget {
   final double gridScale;
   final double overlayOpacity;
   final String textAlignment;
+  final int currentStreak;
+  final bool monochrome;
 
   const _WallpaperLayout({
     required this.screenW,
@@ -81,19 +91,33 @@ class _WallpaperLayout extends StatelessWidget {
     required this.gridScale,
     required this.overlayOpacity,
     required this.textAlignment,
+    required this.currentStreak,
+    required this.monochrome,
   });
 
   @override
   Widget build(BuildContext context) {
-    // 1. Background Widget
+    final effectiveBg =
+        monochrome ? const Color(0xFF0E0E0E) : backgroundColor;
+    final accentDotColor =
+        monochrome ? Colors.white : const Color(0xFFC6F52C);
+
     Widget bgWidget;
-    if (mode == 'image' && imagePath.isNotEmpty && File(imagePath).existsSync()) {
-      bgWidget = Image.file(
+    if (!kIsWeb &&
+        mode == 'image' &&
+        imagePath.isNotEmpty &&
+        File(imagePath).existsSync()) {
+      final img = Image.file(
         File(imagePath),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: 1080,
+        errorBuilder: (_, _, _) => Container(color: effectiveBg),
       );
+      bgWidget = monochrome
+          ? ColorFiltered(colorFilter: kGrayscaleColorFilter, child: img)
+          : img;
     } else {
       bgWidget = Container(
         decoration: BoxDecoration(
@@ -101,8 +125,8 @@ class _WallpaperLayout extends StatelessWidget {
             center: Alignment.center,
             radius: 0.9,
             colors: [
-              backgroundColor,
-              Color.lerp(backgroundColor, Colors.black, 0.6)!,
+              effectiveBg,
+              Color.lerp(effectiveBg, Colors.black, 0.6)!,
               Colors.black,
             ],
             stops: const [0.0, 0.7, 1.0],
@@ -111,35 +135,33 @@ class _WallpaperLayout extends StatelessWidget {
       );
     }
 
-    // 2. Grid dimensions
     const int cols = 18;
-    final int rows = totalDays > 0 ? (totalDays / cols).ceil() : 1;
+    final int safeTotal = totalDays > 0 ? totalDays : 365;
+    final int rows = (safeTotal / cols).ceil();
 
     final double hMargin = screenW * 0.055;
     final double gridW = screenW - hMargin * 2;
     final double dotStep = gridW / cols;
 
-    // Apply gridScale
     final double dotSize = (dotStep * 0.72) * gridScale;
     final double dotGap = (dotStep - dotStep * 0.72) * gridScale;
 
     final double actualGridH = rows * dotSize + (rows - 1) * dotGap;
 
-    // Centered Grid position, kept within safe vertical margins.
     final double minGridY = screenH * 0.12;
-    final double maxGridY = screenH * 0.72 - actualGridH;
+    final double maxGridY =
+        (screenH * 0.72 - actualGridH).clamp(minGridY, screenH * 0.72);
     final double centeredGridY = (screenH - actualGridH) / 2;
     final double gridY = centeredGridY.clamp(minGridY, maxGridY);
 
-    // Progress % calculation
-    final double progressPct = totalDays > 0
-        ? ((intensities.where((i) => (i ?? 0) > 0).length / totalDays) * 100)
+    final double progressPct = safeTotal > 0
+        ? ((intensities.where((i) => (i ?? 0) > 0).length / safeTotal) * 100)
         : 0;
 
-    // Text block with estimated height for clamping.
     final double titleFontSize = screenW * 0.046;
     final double subtitleFontSize = screenW * 0.030;
-    final double estimatedTextHeight = titleFontSize + 6 + subtitleFontSize + 24;
+    final double estimatedTextHeight =
+        titleFontSize + 6 + subtitleFontSize + 24;
 
     final textBlock = Column(
       mainAxisSize: MainAxisSize.min,
@@ -157,19 +179,18 @@ class _WallpaperLayout extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          "${progressPct.round()}% COMPLETE  ·  $daysRemaining DAYS LEFT",
+          'STREAK ${currentStreak}d  ·  ${progressPct.round()}% DONE  ·  $daysRemaining DAYS LEFT',
           textAlign: TextAlign.center,
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.inter(
             fontSize: subtitleFontSize,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFFC6F52C),
+            color: accentDotColor,
             letterSpacing: 1.0,
           ),
         ),
       ],
     );
 
-    // 3. Text Position
     final double minTextY = screenH * 0.06;
     final double maxTextY = screenH * 0.94 - estimatedTextHeight;
     double textY;
@@ -190,8 +211,6 @@ class _WallpaperLayout extends StatelessWidget {
             color: Colors.black.withValues(alpha: overlayOpacity),
           ),
         ),
-
-        // Grid custom paint
         Positioned(
           top: gridY,
           left: 0,
@@ -199,18 +218,16 @@ class _WallpaperLayout extends StatelessWidget {
           height: actualGridH,
           child: CustomPaint(
             painter: _DotGridPainter(
-              totalDays: totalDays,
+              totalDays: safeTotal,
               intensities: intensities,
               cols: cols,
               dotSize: dotSize,
               dotGap: dotGap,
-              filledColor: const Color(0xFFC6F52C),
+              filledColor: accentDotColor,
               emptyColor: Colors.white,
             ),
           ),
         ),
-
-        // Text overlay block
         Positioned(
           top: textY,
           left: hMargin,
@@ -241,16 +258,12 @@ class _DotGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final double step = dotSize + dotGap;
-    final double cornerR = dotSize * 0.28; // rounded square corners
+    final double cornerR = dotSize * 0.28;
 
     final Paint emptyPaint = Paint()
-      ..color = emptyColor.withValues(alpha: 0.12) // Subtle outline
+      ..color = emptyColor.withValues(alpha: 0.14)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = dotSize * 0.10; // thin outline
-
-    final Paint emptyFillPaint = Paint()
-      ..color = Colors.transparent
-      ..style = PaintingStyle.fill;
+      ..strokeWidth = dotSize * 0.10;
 
     final double actualGridW = cols * dotSize + (cols - 1) * dotGap;
     final double startX = (size.width - actualGridW) / 2;
@@ -261,7 +274,6 @@ class _DotGridPainter extends CustomPainter {
       double x = startX + col * step;
       double y = row * step;
 
-      // Don't draw if outside canvas bounds
       if (y + dotSize > size.height) break;
       if (x + dotSize > size.width) continue;
 
@@ -273,12 +285,10 @@ class _DotGridPainter extends CustomPainter {
       final intensity = i < intensities.length ? (intensities[i] ?? 0.0) : 0.0;
       if (intensity > 0) {
         final Paint filledPaint = Paint()
-          ..color = filledColor.withOpacity(intensity.clamp(0.0, 1.0))
+          ..color = filledColor.withValues(alpha: intensity.clamp(0.0, 1.0))
           ..style = PaintingStyle.fill;
         canvas.drawRRect(rr, filledPaint);
       } else {
-        // White outlined square (remaining day)
-        canvas.drawRRect(rr, emptyFillPaint);
         canvas.drawRRect(rr, emptyPaint);
       }
     }
@@ -286,5 +296,7 @@ class _DotGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DotGridPainter old) =>
-      old.intensities != intensities || old.dotSize != dotSize;
+      old.intensities != intensities ||
+      old.dotSize != dotSize ||
+      old.totalDays != totalDays;
 }

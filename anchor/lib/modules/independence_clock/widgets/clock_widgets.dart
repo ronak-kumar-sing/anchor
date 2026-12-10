@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/design/anchor_theme.dart';
 
 class SpinningNumber extends ImplicitlyAnimatedWidget {
@@ -16,7 +14,8 @@ class SpinningNumber extends ImplicitlyAnimatedWidget {
   });
 
   @override
-  ImplicitlyAnimatedWidgetState<SpinningNumber> createState() => _SpinningNumberState();
+  ImplicitlyAnimatedWidgetState<SpinningNumber> createState() =>
+      _SpinningNumberState();
 }
 
 class _SpinningNumberState extends AnimatedWidgetBaseState<SpinningNumber> {
@@ -44,45 +43,45 @@ class _SpinningNumberState extends AnimatedWidgetBaseState<SpinningNumber> {
 class CountdownRing extends StatelessWidget {
   final Widget child;
   final double progress;
-  final bool animate;
+  final double size;
 
   const CountdownRing({
     super.key,
     required this.child,
     required this.progress,
-    this.animate = true,
+    this.size = 220,
   });
 
   @override
   Widget build(BuildContext context) {
-    final ring = SizedBox(
-      width: 220,
-      height: 220,
+    return SizedBox(
+      width: size,
+      height: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Container(
-            width: 220,
-            height: 220,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: AnchorTheme.accent.withOpacity(0.2),
-                  blurRadius: 20,
+                  color: AnchorTheme.accent.withValues(alpha: 0.14),
+                  blurRadius: 28,
                   spreadRadius: 2,
                 ),
               ],
             ),
             child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.0, end: progress),
-              duration: const Duration(seconds: 2),
+              tween: Tween(begin: 0.0, end: progress.clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 1100),
               curve: Curves.easeOutCubic,
               builder: (context, value, _) {
                 return CircularProgressIndicator(
                   value: value,
                   strokeWidth: 8,
-                  backgroundColor: AnchorTheme.cardBorder,
+                  backgroundColor: AnchorTheme.trackBg,
                   color: AnchorTheme.accent,
                   strokeCap: StrokeCap.round,
                 );
@@ -92,12 +91,6 @@ class CountdownRing extends StatelessWidget {
           child,
         ],
       ),
-    );
-
-    if (!animate) return ring;
-
-    return ring.animate(
-      onPlay: (controller) => controller.repeat(reverse: true),
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../design/anchor_theme.dart';
 
 class SegmentedProgressBar extends StatefulWidget {
   const SegmentedProgressBar({
@@ -89,7 +88,8 @@ class _SegmentedProgressBarState extends State<SegmentedProgressBar> with Single
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final effectiveActiveColor = widget.activeColor ?? theme.colorScheme.primary;
-    final effectiveBgColor = widget.backgroundColor ?? Colors.white.withOpacity(0.10);
+    final effectiveBgColor =
+        widget.backgroundColor ?? Colors.white.withValues(alpha: 0.10);
     final effectiveBorderRadius = widget.borderRadius ?? BorderRadius.circular(4.0);
     final double effectiveHeight = widget.height ?? 8.0;
     final double effectiveSpacing = widget.spacing ?? 4.0;
@@ -142,7 +142,7 @@ class _SegmentedProgressBarState extends State<SegmentedProgressBar> with Single
                                 color: effectiveBgColor,
                                 borderRadius: effectiveBorderRadius,
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.03),
+                                  color: Colors.white.withValues(alpha: 0.03),
                                   width: 0.5,
                                 ),
                               ),
@@ -157,7 +157,8 @@ class _SegmentedProgressBarState extends State<SegmentedProgressBar> with Single
                                     borderRadius: effectiveBorderRadius,
                                     boxShadow: [
                                       BoxShadow(
-                                        color: effectiveActiveColor.withOpacity(0.25),
+                                        color: effectiveActiveColor.withValues(
+                                            alpha: 0.25),
                                         blurRadius: 4,
                                         spreadRadius: 0.5,
                                       ),
