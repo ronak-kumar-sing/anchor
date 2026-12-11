@@ -1,13 +1,26 @@
 import crypto from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
+import { Redis } from '@upstash/redis';
 
 const memoryStore = globalThis.__anchorMemoryStore || new Map();
 globalThis.__anchorMemoryStore = memoryStore;
 
+function getRedisClient() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  return new Redis({ url, token });
+}
+
 function deriveKeys(syncKey) {
   const hash = crypto.createHash('sha256').update(syncKey).digest('hex');
   const aesKey = crypto.createHash('sha256').update(`anchor-vault:${syncKey}`).digest();
-  return { hash, aesKey, blobPath: `workspaces/${hash}.enc.json` };
+  return {
+    hash,
+    aesKey,
+    redisKey: `anchor:workspace:${hash}`,
+    blobPath: `workspaces/${hash}.enc.json`,
+  };
 }
 
 function encryptPayload(obj, aesKey) {
@@ -46,7 +59,17 @@ function hasBlobStore() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
-async function loadWorkspace(blobPath, aesKey) {
+function activeStorageName(redis) {
+  if (redis) return 'upstash-redis';
+  if (hasBlobStore()) return 'vercel-blob';
+  return 'memory-fallback';
+}
+
+async function loadWorkspace(redisKey, blobPath, aesKey, redis) {
+  if (redis) {
+    const raw = await redis.get(redisKey);
+    return raw ? decryptPayload(raw, aesKey) : null;
+  }
   if (hasBlobStore()) {
     try {
       const found = await list({ prefix: blobPath, limit: 1 });
@@ -64,8 +87,12 @@ async function loadWorkspace(blobPath, aesKey) {
   return raw ? decryptPayload(raw, aesKey) : null;
 }
 
-async function saveWorkspace(blobPath, state, aesKey) {
+async function saveWorkspace(redisKey, blobPath, state, aesKey, redis) {
   const encrypted = encryptPayload(state, aesKey);
+  if (redis) {
+    await redis.set(redisKey, encrypted);
+    return 'upstash-redis';
+  }
   if (hasBlobStore()) {
     await put(blobPath, encrypted, {
       access: 'private',
@@ -252,14 +279,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const { aesKey, blobPath } = deriveKeys(syncKey);
+  const redis = getRedisClient();
+  const { aesKey, redisKey, blobPath } = deriveKeys(syncKey);
 
   try {
-    const existing = await loadWorkspace(blobPath, aesKey);
+    const existing = await loadWorkspace(redisKey, blobPath, aesKey, redis);
     if (req.method === 'GET') {
       return res.status(200).json({
         ok: true,
-        storage: hasBlobStore() ? 'vercel-blob' : 'memory-fallback',
+        storage: activeStorageName(redis),
         workspace: existing || null,
         serverTimestamp: new Date().toISOString(),
       });
@@ -269,7 +297,7 @@ export default async function handler(req, res) {
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       const incoming = body.payload || body;
       const merged = mergeWorkspace(existing, incoming, body);
-      const storageBackend = await saveWorkspace(blobPath, merged, aesKey);
+      const storageBackend = await saveWorkspace(redisKey, blobPath, merged, aesKey, redis);
       return res.status(200).json({
         ok: true,
         storage: storageBackend,
