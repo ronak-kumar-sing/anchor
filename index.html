@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchor: the daily dashboard for students</title>
+<meta name="description" content="Anchor puts your screen time, your deadlines and the days you have left on one screen every morning. Free and open source for Android and Mac.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ronak-kumar-sing.github.io/anchor/">
+<meta property="og:title" content="Anchor: stop reacting to your day. Start owning it.">
+<meta property="og:description" content="A free daily dashboard for students: screen time, deadlines and the days you have left, on one screen. Android and Mac.">
+<meta property="og:image" content="https://ronak-kumar-sing.github.io/anchor/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0A0A0F">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0A0A0F;
+    --raised: #14141C;
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #F2F2F5;
+    --muted: #A0A0B8;
+    --faint: #6B6B80;
+    --lime: #CCFF00;
+    --olive-1: #3B4A12;
+    --olive-2: #1C230A;
+    --loss: #FF5A4E;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
+    --body: "Inter", system-ui, sans-serif;
+    --wrap: 1160px;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--text);
+    font: 400 17px/1.6 var(--body);
+    -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; border-radius: 6px; }
+
+  .wrap { width: min(var(--wrap), 100% - 48px); margin-inline: auto; }
+
+  /* ---------- nav ---------- */
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-block: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 20px/1 var(--display); letter-spacing: -0.01em; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--muted); }
+  .nav-links a { text-decoration: none; }
+  .nav-links a:hover { color: var(--text); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+    gap: 64px;
+    align-items: center;
+    padding-block: 56px 96px;
+  }
+  .hero h1 {
+    margin: 0 0 24px;
+    font: 700 clamp(44px, 6.2vw, 80px)/0.98 var(--display);
+    font-variation-settings: "opsz" 96;
+    letter-spacing: -0.035em;
+    max-width: 11ch;
+  }
+  .lede { margin: 0 0 36px; max-width: 34em; font-size: 19px; color: var(--muted); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 15px 24px; border-radius: 999px;
+    font: 600 16px/1 var(--body); text-decoration: none;
+    transition: transform .15s ease, background-color .15s ease;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn-primary { background: var(--lime); color: #12160A; }
+  .btn-primary:hover { background: #DBFF4D; }
+  .btn-ghost { border: 1px solid rgba(204, 255, 0, 0.35); color: var(--text); }
+  .btn-ghost:hover { background: rgba(204, 255, 0, 0.08); }
+  .btn:active { transform: scale(0.98); }
+  .fineprint { margin: 18px 0 0; font-size: 14px; color: var(--faint); }
+
+  /* ---------- the clock card ---------- */
+  .clock {
+    position: relative;
+    padding: 32px 32px 28px;
+    border-radius: 32px;
+    background:
+      radial-gradient(120% 90% at 0% 0%, var(--olive-1) 0%, var(--olive-2) 62%, #11150A 100%);
+    border: 1px solid rgba(204, 255, 0, 0.16);
+    box-shadow: 0 40px 120px -40px rgba(204, 255, 0, 0.22);
+  }
+  .clock-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .days {
+    font: 800 clamp(96px, 13vw, 168px)/0.8 var(--display);
+    font-variation-settings: "wdth" 75, "opsz" 96;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    color: var(--lime);
+  }
+  .days-label { margin: 14px 0 0; font-size: 15px; color: rgba(242, 242, 245, 0.72); }
+  .clock-note { text-align: right; font-size: 14px; line-height: 1.4; color: rgba(242, 242, 245, 0.6); }
+  .clock-note b { display: block; font: 700 32px/1 var(--display); font-variation-settings: "wdth" 80; color: var(--loss); margin-bottom: 4px; }
+
+  .dots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 7px);
+    gap: 4px;
+    margin: 26px 0 22px;
+    min-height: 60px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(204, 255, 0, 0.55); }
+  .dot.lost { background: var(--loss); }
+  .dot.in { animation: dot-in .5s ease both; }
+  @keyframes dot-in { from { opacity: 0; transform: scale(.2); } }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 22px; font-size: 13px; color: rgba(242, 242, 245, 0.62); }
+  .legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: rgba(204, 255, 0, 0.55); }
+  .legend span.lost-key::before { background: var(--loss); }
+
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .field label { display: block; font-size: 13px; color: rgba(242, 242, 245, 0.7); margin-bottom: 8px; }
+  .field input[type="date"] {
+    width: 100%; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.28);
+    color: var(--text); font: 500 15px var(--body); color-scheme: dark;
+  }
+  .range-row { display: flex; align-items: center; gap: 12px; height: 42px; }
+  .range-row output { min-width: 3.2em; font: 600 15px var(--body); text-align: right; }
+  input[type="range"] { flex: 1; accent-color: var(--lime); }
+
+  /* ---------- questions ---------- */
+  section { padding-block: 96px; }
+  .section-head { max-width: 640px; margin-bottom: 56px; }
+  .section-head h2 {
+    margin: 0 0 14px;
+    font: 700 clamp(34px, 4.4vw, 52px)/1.04 var(--display);
+    letter-spacing: -0.03em;
+  }
+  .section-head p { margin: 0; color: var(--muted); font-size: 18px; }
+
+  .questions { border-top: 1px solid var(--line); }
+  .q {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 48px;
+    padding-block: 36px;
+    border-bottom: 1px solid var(--line);
+  }
+  .q h3 {
+    margin: 0;
+    font: 500 clamp(26px, 3vw, 38px)/1.1 var(--display);
+    font-variation-settings: "opsz" 60;
+    letter-spacing: -0.02em;
+  }
+  .q h4 { margin: 4px 0 6px; font: 600 17px/1.3 var(--body); }
+  .q p { margin: 0; color: var(--muted); max-width: 46ch; }
+
+  /* ---------- screens ---------- */
+  .screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-items: start; }
+  .screen:nth-child(2) { margin-top: 72px; }
+  .phone {
+    padding: 10px;
+    border-radius: 44px;
+    background: #1B1B24;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
+  }
+  .phone img { border-radius: 34px; width: 100%; height: auto; aspect-ratio: 534 / 1200; }
+  .screen figcaption { margin-top: 18px; padding-inline: 8px; }
+  .screen figcaption b { display: block; font: 600 17px/1.3 var(--body); }
+  .screen figcaption span { color: var(--muted); font-size: 15px; }
+
+  /* ---------- more ---------- */
+  .more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 48px; }
+  .more h3 { margin: 0 0 6px; font: 600 18px/1.3 var(--body); }
+  .more p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* ---------- install ---------- */
+  .install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+  .platform { padding: 36px; border-radius: 28px; background: var(--raised); border: 1px solid var(--line); }
+  .platform-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+  .platform h3 { margin: 0; font: 700 28px/1.1 var(--display); letter-spacing: -0.02em; }
+  .platform .req { font-size: 14px; color: var(--faint); }
+  .steps { list-style: none; margin: 0 0 32px; padding: 0; counter-reset: step; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; gap: 14px; padding-block: 12px; color: var(--muted); }
+  .steps li::before {
+    content: counter(step);
+    width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center;
+    border: 1px solid rgba(204, 255, 0, 0.4); color: var(--lime);
+    font: 600 14px/1 var(--body);
+  }
+  .steps b { color: var(--text); font-weight: 500; }
+  code { font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 6px; color: var(--text); }
+
+  /* ---------- privacy + footer ---------- */
+  .promise {
+    padding-block: 120px;
+    border-top: 1px solid var(--line);
+  }
+  .promise p {
+    margin: 0;
+    max-width: 22ch;
+    font: 600 clamp(34px, 5vw, 60px)/1.05 var(--display);
+    letter-spacing: -0.03em;
+  }
+  .promise small { display: block; margin-top: 24px; max-width: 52ch; font: 400 18px/1.6 var(--body); color: var(--muted); letter-spacing: 0; }
+
+  footer { padding-block: 40px 56px; border-top: 1px solid var(--line); color: var(--faint); font-size: 15px; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+  footer nav { display: flex; gap: 24px; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 980px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; padding-top: 32px; }
+    .hero h1 { max-width: 14ch; }
+    .q { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .more { grid-template-columns: 1fr 1fr; }
+    .install { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    body { font-size: 16px; }
+    .wrap { width: min(var(--wrap), 100% - 32px); }
+    .nav-links a:not(.nav-gh) { display: none; }
+    section { padding-block: 72px; }
+    .clock { padding: 24px 20px 20px; border-radius: 26px; }
+    .clock-top { flex-direction: column; align-items: flex-start; }
+    .clock-note { text-align: left; }
+    .controls { grid-template-columns: 1fr; }
+    .screens { grid-template-columns: 1fr; gap: 48px; max-width: 320px; margin-inline: auto; }
+    .screen:nth-child(2) { margin-top: 0; }
+    .more { grid-template-columns: 1fr; gap: 28px; }
+    .platform { padding: 26px 22px; }
+    .platform-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .btn { width: 100%; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap nav">
+  <a class="brand" href="#top" aria-label="Anchor home"><img src="img/icon-192.png" alt="">Anchor</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#install">Install</a>
+    <a class="nav-gh" href="https://github.com/ronak-kumar-sing/anchor">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Stop reacting to your day. Start owning it.</h1>
+      <p class="lede">Anchor is a free daily dashboard for students. Every morning it shows where your time went, how much you have left, and what to do today, on one honest screen.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-android.apk">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.4 11.4 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+          Download for Android
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-macOS.dmg">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.36 12.73c-.02-2.3 1.88-3.41 1.96-3.46a4.2 4.2 0 0 0-3.3-1.79c-1.4-.14-2.74.83-3.45.83-.72 0-1.81-.81-2.98-.79a4.42 4.42 0 0 0-3.73 2.27c-1.6 2.77-.41 6.86 1.14 9.1.76 1.1 1.66 2.33 2.84 2.29 1.14-.05 1.57-.74 2.95-.74 1.37 0 1.76.74 2.97.71 1.23-.02 2-1.11 2.75-2.22a9.7 9.7 0 0 0 1.25-2.56 3.96 3.96 0 0 1-2.4-3.64zM14.1 5.98a3.96 3.96 0 0 0 .92-2.88 4.04 4.04 0 0 0-2.65 1.37 3.78 3.78 0 0 0-.95 2.78 3.35 3.35 0 0 0 2.68-1.27z"/></svg>
+          Download for Mac
+        </a>
+      </div>
+      <p class="fineprint">Free and open source. Android 7 or later, macOS 12 or later.</p>
+    </div>
+
+    <figure class="clock" aria-labelledby="clock-caption" style="margin:0">
+      <div class="clock-top">
+        <div>
+          <div class="days" id="days" aria-live="polite">0</div>
+          <p class="days-label" id="clock-caption">days until college ends</p>
+        </div>
+        <p class="clock-note"><b id="lost">0</b>of them spent<br>on your phone</p>
+      </div>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <p class="legend"><span id="dot-scale">1 dot is 1 day</span><span class="lost-key">Phone time, added up</span></p>
+      <div class="controls">
+        <div class="field">
+          <label for="end">When does college end?</label>
+          <input type="date" id="end">
+        </div>
+        <div class="field">
+          <label for="hours">Hours a day on your phone</label>
+          <div class="range-row">
+            <input type="range" id="hours" min="1" max="12" step="0.5" value="5">
+            <output for="hours" id="hours-out">5 h</output>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Four questions, answered before breakfast</h2>
+        <p>Most apps track one thing. Anchor puts the four that matter side by side, so you see the whole picture each morning.</p>
+      </div>
+      <div class="questions">
+        <div class="q">
+          <h3>Where did my time go?</h3>
+          <div>
+            <h4>Screen Mirror and Focus Guard</h4>
+            <p>Your real screen time per app, a small floating widget that keeps the number in view, and app blocking for when willpower runs out.</p>
+          </div>
+        </div>
+        <div class="q">
+          <h3>How much time do I have left?</h3>
+          <div>
+            <h4>Independence Clock</h4>
+            <p>A countdown to graduation, placement season or any date you pick, drawn as a grid of days so the number never feels abstract.</p>
+          </div>
+        </div>
+        <div class="q">
+          <h3>Am I actually progressing?</h3>
+          <div>
+            <h4>Life Progress</h4>
+            <p>Track study hours, LeetCode problems, workouts or anything else. Streaks and weekly trends show the direction you are heading.</p>
+          </div>
+        </div>
+        <div class="q">
+          <h3>What is happening around me?</h3>
+          <div>
+            <h4>Morning Brief and WhatsApp Digest</h4>
+            <p>Today's tasks and weather, plus the deadlines and notices buried in your busiest college groups.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="screens-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="screens-title">See it on a phone</h2>
+        <p>Real screens from the Android app on a fresh install.</p>
+      </div>
+      <div class="screens">
+        <figure class="screen" style="margin:0">
+          <div class="phone"><img src="img/dashboard.png" width="534" height="1200" alt="Morning Brief screen showing 365 days remaining, today's focus, the AI coach, weather and a daily check-in"></div>
+          <figcaption><b>Morning Brief</b><span>Your day at a glance, the moment you wake up.</span></figcaption>
+        </figure>
+        <figure class="screen" style="margin:0">
+          <div class="phone"><img src="img/progress.png" width="534" height="1200" alt="Life Progress screen tracking study hours, gym workouts, LeetCode problems and game sessions" loading="lazy"></div>
+          <figcaption><b>Life Progress</b><span>Weekly goals for the habits you choose.</span></figcaption>
+        </figure>
+        <figure class="screen" style="margin:0">
+          <div class="phone"><img src="img/modules.png" width="534" height="1200" alt="List of Anchor modules: SmarterPhone Launcher, AI Daily Coach, WhatsApp Digest, Screen Mirror, Placement Tracker, Widgets, Dynamic Wallpaper and Settings" loading="lazy"></div>
+          <figcaption><b>Every module, one tap away</b><span>Use what helps, ignore the rest.</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="more-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="more-title">And the rest of the toolkit</h2>
+      </div>
+      <div class="more">
+        <div><h3>AI daily coach</h3><p>Planning advice from Gemini, or from a small model that runs fully offline on your device.</p></div>
+        <div><h3>Todoist sync</h3><p>Tasks and subtasks stay in step with the Todoist account you already use.</p></div>
+        <div><h3>Placement tracker</h3><p>Every application, round and prep topic in one pipeline.</p></div>
+        <div><h3>SmarterPhone mode</h3><p>A minimal launcher and grayscale mode that make your phone less interesting.</p></div>
+        <div><h3>Home-screen widgets</h3><p>Your streak and today's tasks without opening the app.</p></div>
+        <div><h3>Phone and Mac, together</h3><p>Optional sync keeps tasks, streaks and focus rules the same on both.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="install-title">Install in two minutes</h2>
+        <p>Anchor isn't in an app store yet, so your device will ask you to confirm once. Here's exactly what you'll see.</p>
+      </div>
+      <div class="install">
+        <div class="platform">
+          <div class="platform-head"><h3>Android</h3><span class="req">Android 7 or later, 122 MB</span></div>
+          <ol class="steps">
+            <li><span><b>Download the APK</b> on your phone.</span></li>
+            <li><span><b>Open the file.</b> If Android blocks it, tap Settings and allow installs from this source.</span></li>
+            <li><span><b>Tap Install.</b> If Play Protect warns you, tap More details, then Install anyway.</span></li>
+            <li><span><b>Open Anchor</b> and choose which permissions to grant. You can skip any of them.</span></li>
+          </ol>
+          <a class="btn btn-primary" href="https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-android.apk">Download for Android</a>
+        </div>
+        <div class="platform">
+          <div class="platform-head"><h3>Mac</h3><span class="req">macOS 12 or later, Apple silicon and Intel</span></div>
+          <ol class="steps">
+            <li><span><b>Download the DMG</b> and open it.</span></li>
+            <li><span><b>Drag Anchor</b> into your Applications folder.</span></li>
+            <li><span><b>Open Anchor.</b> When macOS says it can't check the app, go to System Settings, then Privacy &amp; Security, and click Open Anyway.</span></li>
+          </ol>
+          <a class="btn btn-ghost" href="https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-macOS.dmg">Download for Mac</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="promise">
+    <div class="wrap">
+      <p>No account. No ads. No analytics.</p>
+      <small>Everything Anchor knows about you stays in a database on your own device. Sync between your phone and Mac is optional, and uses a private key that only your devices have.</small>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Anchor is open source. Version 1.0.0.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/ronak-kumar-sing/anchor">Source code</a>
+      <a href="https://github.com/ronak-kumar-sing/anchor/releases">All releases</a>
+      <a href="https://github.com/ronak-kumar-sing/anchor/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const MS_DAY = 864e5;
+  const WAKING_HOURS = 16;
+  const endInput = document.getElementById('end');
+  const hoursInput = document.getElementById('hours');
+  const hoursOut = document.getElementById('hours-out');
+  const daysEl = document.getElementById('days');
+  const lostEl = document.getElementById('lost');
+  const dotsEl = document.getElementById('dots');
+  const scaleEl = document.getElementById('dot-scale');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  // Default: the end of May, at least a year and a half away.
+  const def = new Date(today.getFullYear() + 1, 4, 31);
+  if ((def - today) / MS_DAY < 540) def.setFullYear(def.getFullYear() + 1);
+  const max = new Date(today); max.setFullYear(max.getFullYear() + 6);
+  const min = new Date(today.getTime() + MS_DAY);
+  endInput.value = iso(def);
+  endInput.min = iso(min);
+  endInput.max = iso(max);
+
+  function calc() {
+    const end = new Date(endInput.value + 'T00:00:00');
+    let days = Math.round((end - today) / MS_DAY);
+    if (!Number.isFinite(days) || days < 1) days = 0;
+    const hours = parseFloat(hoursInput.value);
+    // Phone time as a share of waking hours, added up into whole days.
+    const lost = Math.round(days * hours / WAKING_HOURS);
+    return { days, lost, hours };
+  }
+
+  function drawDots({ days, lost }, animate) {
+    const per = days > 1000 ? 2 : 1;
+    const count = Math.ceil(days / per);
+    const lostCount = Math.round(lost / per);
+    scaleEl.textContent = per === 1 ? '1 dot is 1 day' : '1 dot is 2 days';
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const d = document.createElement('i');
+      d.className = 'dot' + (i >= count - lostCount ? ' lost' : '');
+      if (animate) {
+        d.classList.add('in');
+        d.style.animationDelay = (i / count * 1.1).toFixed(3) + 's';
+      }
+      frag.appendChild(d);
+    }
+    dotsEl.replaceChildren(frag);
+  }
+
+  function countUp(el, to, ms) {
+    const start = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - start) / ms);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = Math.round(to * eased).toLocaleString('en-IN');
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function render(animate) {
+    const r = calc();
+    hoursOut.textContent = r.hours + ' h';
+    if (animate && !reduceMotion) {
+      countUp(daysEl, r.days, 1300);
+      countUp(lostEl, r.lost, 1300);
+    } else {
+      daysEl.textContent = r.days.toLocaleString('en-IN');
+      lostEl.textContent = r.lost.toLocaleString('en-IN');
+    }
+    drawDots(r, animate && !reduceMotion);
+  }
+
+  endInput.addEventListener('input', () => render(false));
+  hoursInput.addEventListener('input', () => render(false));
+  render(true);
+})();
+</script>
+</body>
+</html>
