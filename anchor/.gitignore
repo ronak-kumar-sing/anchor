@@ -66,3 +66,6 @@ package-lock.json
 whatsapp-bridge/node_modules/
 whatsapp-bridge/auth_info_baileys/
 whatsapp-bridge/*.log
+
+# Release artifacts (uploaded to GitHub Releases, not committed)
+dist/
