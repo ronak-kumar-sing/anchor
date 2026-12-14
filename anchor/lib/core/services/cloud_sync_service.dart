@@ -25,7 +25,10 @@ import '../constants/env_config.dart';
 import 'focus_guard_service.dart';
 
 const String kDefaultCloudBackendUrl = 'https://anchor-cloud-backend.vercel.app';
-const String kDefaultCloudSyncKey = 'anchor-ronak-mac-phone-sync';
+/// Sync keys are private per user. Each fresh install generates its own random
+/// key (see [CloudSyncController._init]); to link devices, copy the key from one
+/// device into the other in Settings -> Cloud Sync.
+const String kDefaultCloudSyncKey = '';
 
 @immutable
 class SyncedDeviceInfo {
@@ -171,9 +174,11 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     final backendUrl = prefs.getString(_kBackendUrl)?.trim().isNotEmpty == true
         ? prefs.getString(_kBackendUrl)!.trim()
         : (envUrl.isNotEmpty ? envUrl : kDefaultCloudBackendUrl);
-    final syncKey = prefs.getString(_kSyncKey)?.trim().isNotEmpty == true
-        ? prefs.getString(_kSyncKey)!.trim()
-        : (envKey.isNotEmpty ? envKey : kDefaultCloudSyncKey);
+    var syncKey = prefs.getString(_kSyncKey)?.trim() ?? '';
+    if (syncKey.isEmpty) {
+      syncKey = envKey.isNotEmpty ? envKey : 'anchor-${const Uuid().v4()}';
+      await prefs.setString(_kSyncKey, syncKey);
+    }
     final autoEnabled = prefs.getBool(_kAutoSync) ?? true;
 
     state = state.copyWith(
