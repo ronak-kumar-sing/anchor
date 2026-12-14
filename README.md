@@ -5,6 +5,8 @@
 Anchor is one dashboard for your student life. It answers four questions every morning:
 **Where did my time go? How much time do I have left? Am I progressing? What's happening around me?**
 
+🌐 **Website: [ronak-kumar-sing.github.io/anchor](https://ronak-kumar-sing.github.io/anchor/)**
+
 It runs on **Android** and **macOS** (with Windows, Linux and Web buildable from source). Your data stays on your device unless you turn on sync.
 
 <p align="center">
@@ -149,6 +151,7 @@ anchor/          Flutter app (Android, iOS, macOS, Windows, Linux, Web)
 backend/         Vercel serverless API for encrypted cross-device sync
 extension/       Browser extension for desktop focus blocking
 docs/            Screenshots
+(gh-pages branch) Landing page at ronak-kumar-sing.github.io/anchor
 ```
 
 ---
