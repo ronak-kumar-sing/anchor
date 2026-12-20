@@ -2,6 +2,16 @@ import crypto from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
 import { Redis } from '@upstash/redis';
 
+// Sync keys shorter than this are refused. The key is the only thing that
+// protects a workspace, so it must be long and random.
+const MIN_SYNC_KEY_LENGTH = 16;
+
+// SHA-256 of keys that were published (the old built-in app default).
+// They are refused so nobody can read or overwrite a workspace with them.
+const BLOCKED_SYNC_KEY_HASHES = new Set([
+  'b0f25f00b1775c9e7062575fb568256bc376e80f5c484bc3df00e3d1ba4c8240',
+]);
+
 const memoryStore = globalThis.__anchorMemoryStore || new Map();
 globalThis.__anchorMemoryStore = memoryStore;
 
@@ -271,11 +281,19 @@ export default async function handler(req, res) {
     return res.status(204).end();
   }
 
-  const syncKey = String(req.headers['x-anchor-sync-key'] || req.query?.syncKey || '').trim();
-  if (syncKey.length < 8) {
+  // Header only: a key in the URL can end up in logs and browser history.
+  const syncKey = String(req.headers['x-anchor-sync-key'] || '').trim();
+  if (syncKey.length < MIN_SYNC_KEY_LENGTH) {
     return res.status(401).json({
       ok: false,
-      error: 'Missing or short x-anchor-sync-key header (minimum 8 characters)',
+      error: `Missing or short x-anchor-sync-key header (minimum ${MIN_SYNC_KEY_LENGTH} characters)`,
+    });
+  }
+  const keyHash = crypto.createHash('sha256').update(syncKey).digest('hex');
+  if (BLOCKED_SYNC_KEY_HASHES.has(keyHash)) {
+    return res.status(401).json({
+      ok: false,
+      error: 'This sync key was published and is no longer accepted. Generate a new key in the app.',
     });
   }
 

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +27,24 @@ import '../constants/env_config.dart';
 import 'focus_guard_service.dart';
 
 const String kDefaultCloudBackendUrl = 'https://anchor-cloud-backend.vercel.app';
-const String kDefaultCloudSyncKey = 'anchor-ronak-mac-phone-sync';
+/// Sync keys must be at least this long. The key is the only thing that
+/// protects the synced workspace, so short keys are refused.
+const int kMinSyncKeyLength = 16;
+
+/// SHA-256 of the old built-in key that was published in this public repo.
+/// It is refused so that nobody can read the workspace with it.
+const String _kLeakedSyncKeyHash =
+    'b0f25f00b1775c9e7062575fb568256bc376e80f5c484bc3df00e3d1ba4c8240';
+
+bool isLeakedSyncKey(String key) =>
+    sha256.convert(utf8.encode(key.trim())).toString() == _kLeakedSyncKeyHash;
+
+/// Makes a new random sync key (32 random bytes, URL-safe base64).
+String generateSyncKey() {
+  final rnd = Random.secure();
+  final bytes = List<int>.generate(32, (_) => rnd.nextInt(256));
+  return base64Url.encode(bytes).replaceAll('=', '');
+}
 
 @immutable
 class SyncedDeviceInfo {
@@ -96,7 +115,7 @@ class CloudSyncState {
 
   const CloudSyncState({
     this.backendUrl = kDefaultCloudBackendUrl,
-    this.syncKey = kDefaultCloudSyncKey,
+    this.syncKey = '',
     this.autoSyncEnabled = true,
     this.syncing = false,
     this.connected = false,
@@ -171,9 +190,16 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     final backendUrl = prefs.getString(_kBackendUrl)?.trim().isNotEmpty == true
         ? prefs.getString(_kBackendUrl)!.trim()
         : (envUrl.isNotEmpty ? envUrl : kDefaultCloudBackendUrl);
-    final syncKey = prefs.getString(_kSyncKey)?.trim().isNotEmpty == true
+    var syncKey = prefs.getString(_kSyncKey)?.trim().isNotEmpty == true
         ? prefs.getString(_kSyncKey)!.trim()
-        : (envKey.isNotEmpty ? envKey : kDefaultCloudSyncKey);
+        : envKey;
+    // No key yet, a key that is too short, or the old published default:
+    // make a private random key
+    // for this install. Copy it to your other device in Settings > Cloud Sync.
+    if (syncKey.length < kMinSyncKeyLength || isLeakedSyncKey(syncKey)) {
+      syncKey = generateSyncKey();
+      await prefs.setString(_kSyncKey, syncKey);
+    }
     final autoEnabled = prefs.getBool(_kAutoSync) ?? true;
 
     state = state.copyWith(
@@ -194,15 +220,27 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     }
   }
 
-  Future<void> updateConfig({
+  /// Saves the cloud sync settings. Returns false when the key was refused.
+  Future<bool> updateConfig({
     String? backendUrl,
     String? syncKey,
     bool? autoSyncEnabled,
   }) async {
     await _loadFuture;
     final prefs = await SharedPreferences.getInstance();
-    final nextUrl = (backendUrl ?? state.backendUrl).trim();
-    final nextKey = (syncKey ?? state.syncKey).trim();
+    // An empty URL field keeps the saved URL instead of wiping it.
+    final givenUrl = backendUrl?.trim() ?? '';
+    final nextUrl = givenUrl.isEmpty ? state.backendUrl.trim() : givenUrl;
+    final requestedKey = (syncKey ?? state.syncKey).trim();
+    String? keyError;
+    if (isLeakedSyncKey(requestedKey)) {
+      keyError =
+          'That sync key was public. Tap "New key" and copy it to your other device.';
+    } else if (requestedKey.length < kMinSyncKeyLength) {
+      keyError = 'Sync key must be at least $kMinSyncKeyLength characters.';
+    }
+    // Refuse a bad key but still save the URL and auto-sync changes.
+    final nextKey = keyError == null ? requestedKey : state.syncKey;
     final nextAuto = autoSyncEnabled ?? state.autoSyncEnabled;
 
     await prefs.setString(_kBackendUrl, nextUrl);
@@ -213,9 +251,11 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       backendUrl: nextUrl.isEmpty ? kDefaultCloudBackendUrl : nextUrl,
       syncKey: nextKey,
       autoSyncEnabled: nextAuto,
-      clearError: true,
+      lastError: keyError,
+      clearError: keyError == null,
     );
     _restartTimer();
+    return keyError == null;
   }
 
   Future<void> markApiConfigUpdated() async {
@@ -250,11 +290,14 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     if (state.syncing) return false;
     final cleanUrl = state.backendUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final cleanKey = state.syncKey.trim();
-    if (cleanUrl.isEmpty || cleanKey.length < 8) {
+    if (cleanUrl.isEmpty ||
+        cleanKey.length < kMinSyncKeyLength ||
+        isLeakedSyncKey(cleanKey)) {
       if (!silent) {
         state = state.copyWith(
           connected: false,
-          lastError: 'Enter backend URL and Sync Key (>= 8 chars).',
+          lastError:
+              'Enter backend URL and a private Sync Key (>= $kMinSyncKeyLength chars).',
         );
       }
       return false;
