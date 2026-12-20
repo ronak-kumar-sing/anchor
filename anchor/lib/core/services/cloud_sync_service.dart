@@ -220,14 +220,17 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     }
   }
 
-  Future<void> updateConfig({
+  /// Saves the cloud sync settings. Returns false when the key was refused.
+  Future<bool> updateConfig({
     String? backendUrl,
     String? syncKey,
     bool? autoSyncEnabled,
   }) async {
     await _loadFuture;
     final prefs = await SharedPreferences.getInstance();
-    final nextUrl = (backendUrl ?? state.backendUrl).trim();
+    // An empty URL field keeps the saved URL instead of wiping it.
+    final givenUrl = backendUrl?.trim() ?? '';
+    final nextUrl = givenUrl.isEmpty ? state.backendUrl.trim() : givenUrl;
     final requestedKey = (syncKey ?? state.syncKey).trim();
     String? keyError;
     if (isLeakedSyncKey(requestedKey)) {
@@ -252,6 +255,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       clearError: keyError == null,
     );
     _restartTimer();
+    return keyError == null;
   }
 
   Future<void> markApiConfigUpdated() async {

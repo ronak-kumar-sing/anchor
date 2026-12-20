@@ -1110,9 +1110,14 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
                 label: const Text('Copy key'),
                 onPressed: () async {
                   // Copy the saved key, not unsaved text in the field.
-                  await Clipboard.setData(
-                    ClipboardData(text: ref.read(cloudSyncProvider).syncKey),
-                  );
+                  final savedKey = ref.read(cloudSyncProvider).syncKey;
+                  if (savedKey.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('No sync key is saved yet.')),
+                    );
+                    return;
+                  }
+                  await Clipboard.setData(ClipboardData(text: savedKey));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
@@ -1127,7 +1132,9 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
                 icon: const Icon(Icons.autorenew_rounded, size: 16),
                 label: const Text('New key'),
                 onPressed: () async {
-                  // Save first, then show whatever key is actually saved.
+                  // Wait for the saved settings to load, then save first
+                  // and show whatever key is actually saved.
+                  if (!_seeded) return;
                   await syncCtrl.updateConfig(
                     backendUrl: _urlCtrl.text,
                     syncKey: generateSyncKey(),
@@ -1209,10 +1216,12 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
             sync.syncing
                 ? null
                 : () async {
-                    await syncCtrl.updateConfig(
+                    final saved = await syncCtrl.updateConfig(
                       backendUrl: _urlCtrl.text,
                       syncKey: _keyCtrl.text,
                     );
+                    // A refused key stops here instead of syncing with the old one.
+                    if (!saved) return;
                     final ok = await syncCtrl.syncNow();
                     if (ok) {
                       await widget.onSynced();
