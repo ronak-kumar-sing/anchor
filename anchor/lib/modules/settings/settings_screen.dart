@@ -1004,7 +1004,9 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
     final sync = ref.watch(cloudSyncProvider);
     final syncCtrl = ref.read(cloudSyncProvider.notifier);
 
-    if (!_seeded) {
+    // Wait until the saved (or newly generated) key has loaded before
+    // filling the fields, so an empty field never overwrites it.
+    if (!_seeded && sync.syncKey.isNotEmpty) {
       _urlCtrl.text = sync.backendUrl;
       _keyCtrl.text = sync.syncKey;
       _seeded = true;
@@ -1107,7 +1109,10 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
                 icon: const Icon(Icons.copy_rounded, size: 16),
                 label: const Text('Copy key'),
                 onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: _keyCtrl.text));
+                  // Copy the saved key, not unsaved text in the field.
+                  await Clipboard.setData(
+                    ClipboardData(text: ref.read(cloudSyncProvider).syncKey),
+                  );
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
@@ -1122,15 +1127,16 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
                 icon: const Icon(Icons.autorenew_rounded, size: 16),
                 label: const Text('New key'),
                 onPressed: () async {
-                  final key = generateSyncKey();
-                  setState(() {
-                    _keyCtrl.text = key;
-                    _showKey = true;
-                  });
+                  // Save first, then show whatever key is actually saved.
                   await syncCtrl.updateConfig(
                     backendUrl: _urlCtrl.text,
-                    syncKey: key,
+                    syncKey: generateSyncKey(),
                   );
+                  if (!mounted) return;
+                  setState(() {
+                    _keyCtrl.text = ref.read(cloudSyncProvider).syncKey;
+                    _showKey = true;
+                  });
                 },
               ),
             ],

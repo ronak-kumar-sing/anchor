@@ -193,9 +193,10 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     var syncKey = prefs.getString(_kSyncKey)?.trim().isNotEmpty == true
         ? prefs.getString(_kSyncKey)!.trim()
         : envKey;
-    // No key yet, or the old published default: make a private random key
+    // No key yet, a key that is too short, or the old published default:
+    // make a private random key
     // for this install. Copy it to your other device in Settings > Cloud Sync.
-    if (syncKey.isEmpty || isLeakedSyncKey(syncKey)) {
+    if (syncKey.length < kMinSyncKeyLength || isLeakedSyncKey(syncKey)) {
       syncKey = generateSyncKey();
       await prefs.setString(_kSyncKey, syncKey);
     }
@@ -227,13 +228,16 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     await _loadFuture;
     final prefs = await SharedPreferences.getInstance();
     final nextUrl = (backendUrl ?? state.backendUrl).trim();
-    final nextKey = (syncKey ?? state.syncKey).trim();
-    if (isLeakedSyncKey(nextKey)) {
-      state = state.copyWith(
-        lastError: 'That sync key was public. Tap "New key" and copy it to your other device.',
-      );
-      return;
+    final requestedKey = (syncKey ?? state.syncKey).trim();
+    String? keyError;
+    if (isLeakedSyncKey(requestedKey)) {
+      keyError =
+          'That sync key was public. Tap "New key" and copy it to your other device.';
+    } else if (requestedKey.length < kMinSyncKeyLength) {
+      keyError = 'Sync key must be at least $kMinSyncKeyLength characters.';
     }
+    // Refuse a bad key but still save the URL and auto-sync changes.
+    final nextKey = keyError == null ? requestedKey : state.syncKey;
     final nextAuto = autoSyncEnabled ?? state.autoSyncEnabled;
 
     await prefs.setString(_kBackendUrl, nextUrl);
@@ -244,7 +248,8 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       backendUrl: nextUrl.isEmpty ? kDefaultCloudBackendUrl : nextUrl,
       syncKey: nextKey,
       autoSyncEnabled: nextAuto,
-      clearError: true,
+      lastError: keyError,
+      clearError: keyError == null,
     );
     _restartTimer();
   }
