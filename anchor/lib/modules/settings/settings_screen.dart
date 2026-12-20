@@ -990,6 +990,7 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
   final _urlCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
   bool _seeded = false;
+  bool _showKey = false;
 
   @override
   void dispose() {
@@ -1085,10 +1086,54 @@ class _CloudSyncCardState extends ConsumerState<_CloudSyncCard> {
               fontSize: 13,
               color: AnchorTheme.textPrimary,
             ),
-            decoration: const InputDecoration(
+            obscureText: !_showKey,
+            decoration: InputDecoration(
               labelText: 'Shared Sync Pair Key (use same key on Mac & Phone)',
-              prefixIcon: Icon(Icons.vpn_key_outlined, size: 18),
+              prefixIcon: const Icon(Icons.vpn_key_outlined, size: 18),
+              suffixIcon: IconButton(
+                tooltip: _showKey ? 'Hide key' : 'Show key',
+                icon: Icon(
+                  _showKey ? Icons.visibility_off : Icons.visibility,
+                  size: 18,
+                ),
+                onPressed: () => setState(() => _showKey = !_showKey),
+              ),
             ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Copy key'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: _keyCtrl.text));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Sync key copied. Paste it on your other device.'),
+                      ),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(width: 8),
+              TextButton.icon(
+                icon: const Icon(Icons.autorenew_rounded, size: 16),
+                label: const Text('New key'),
+                onPressed: () async {
+                  final key = generateSyncKey();
+                  setState(() {
+                    _keyCtrl.text = key;
+                    _showKey = true;
+                  });
+                  await syncCtrl.updateConfig(
+                    backendUrl: _urlCtrl.text,
+                    syncKey: key,
+                  );
+                },
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(
