@@ -32,6 +32,8 @@ part 'database.g.dart';
 class AnchorDatabase extends _$AnchorDatabase {
   AnchorDatabase() : super(_openConnection());
 
+  AnchorDatabase.forTesting(super.executor);
+
   @override
   int get schemaVersion => 6;
 

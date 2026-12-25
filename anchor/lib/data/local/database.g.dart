@@ -161,7 +161,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: Constant(DateTime.now()),
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _isRecurringMeta = const VerificationMeta(
     'isRecurring',
@@ -305,10 +305,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     if (data.containsKey('parent_id')) {
       context.handle(
         _parentIdMeta,
-        parentId.isAcceptableOrUnknown(
-          data['parent_id']!,
-          _parentIdMeta,
-        ),
+        parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
       );
     }
     if (data.containsKey('todoist_parent_id')) {
@@ -323,10 +320,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     if (data.containsKey('sort_order')) {
       context.handle(
         _sortOrderMeta,
-        sortOrder.isAcceptableOrUnknown(
-          data['sort_order']!,
-          _sortOrderMeta,
-        ),
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
     if (data.containsKey('is_completed')) {
@@ -514,6 +508,9 @@ class Task extends DataClass implements Insertable<Task> {
   final DateTime? completedAt;
 
   /// When the task was created.
+  ///
+  /// A client default, so each row gets its own insert time. The previous SQL
+  /// default (`Constant(DateTime.now())`) froze the time the table was created.
   final DateTime createdAt;
 
   /// Whether this task is a recurring habit.
@@ -650,7 +647,7 @@ class Task extends DataClass implements Insertable<Task> {
       todoistProjectId: serializer.fromJson<String?>(json['todoistProjectId']),
       parentId: serializer.fromJson<String?>(json['parentId']),
       todoistParentId: serializer.fromJson<String?>(json['todoistParentId']),
-      sortOrder: serializer.fromJson<int?>(json['sortOrder']) ?? 0,
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isCompleted: serializer.fromJson<bool>(json['isCompleted']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -7642,20 +7639,16 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get parentId => $composableBuilder(
-    column: $table.parentId,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get parentId =>
+      $composableBuilder(column: $table.parentId, builder: (column) => column);
 
   GeneratedColumn<String> get todoistParentId => $composableBuilder(
     column: $table.todoistParentId,
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get sortOrder => $composableBuilder(
-    column: $table.sortOrder,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
   GeneratedColumn<bool> get isCompleted => $composableBuilder(
     column: $table.isCompleted,

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../date_range.dart';
 import '../tables/journal_table.dart';
 
 part 'journal_dao.g.dart';
@@ -16,7 +17,8 @@ class JournalDao extends DatabaseAccessor<AnchorDatabase> with _$JournalDaoMixin
     final start = DateTime(now.year, now.month, now.day);
     final end = start.add(const Duration(days: 1));
     return (select(journalEntries)
-      ..where((e) => e.date.isBetweenValues(start, end)))
+      ..where((e) => e.date.isWithin(start, end))
+      ..limit(1))
         .getSingleOrNull();
   }
 
@@ -25,7 +27,8 @@ class JournalDao extends DatabaseAccessor<AnchorDatabase> with _$JournalDaoMixin
     final start = DateTime(date.year, date.month, date.day);
     final end = start.add(const Duration(days: 1));
     return (select(journalEntries)
-      ..where((e) => e.date.isBetweenValues(start, end)))
+      ..where((e) => e.date.isWithin(start, end))
+      ..limit(1))
         .getSingleOrNull();
   }
 

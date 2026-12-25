@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../date_range.dart';
 import '../tables/whatsapp_digest_table.dart';
 import '../tables/whatsapp_group_table.dart';
 import '../tables/whatsapp_raw_message_table.dart';
@@ -25,7 +26,7 @@ class WhatsappDao extends DatabaseAccessor<AnchorDatabase>
     final start = DateTime(date.year, date.month, date.day);
     final end = start.add(const Duration(days: 1));
     return (select(whatsappDigests)
-      ..where((d) => d.digestDate.isBetweenValues(start, end))
+      ..where((d) => d.digestDate.isWithin(start, end))
       ..orderBy([
         (d) => OrderingTerm(expression: d.createdAt, mode: OrderingMode.desc)
       ]))
@@ -48,7 +49,7 @@ class WhatsappDao extends DatabaseAccessor<AnchorDatabase>
     final start = DateTime(now.year, now.month, now.day);
     final end = start.add(const Duration(days: 1));
     return (select(whatsappDigests)
-      ..where((d) => d.digestDate.isBetweenValues(start, end))
+      ..where((d) => d.digestDate.isWithin(start, end))
       ..orderBy([
         (d) => OrderingTerm(expression: d.createdAt, mode: OrderingMode.desc)
       ]))
