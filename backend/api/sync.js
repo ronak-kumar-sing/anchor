@@ -236,6 +236,7 @@ function mergeApiConfig(prev = {}, next = {}) {
     'userName',
     'whatsappDigestEnabled',
     'ollamaUrl',
+    'ollamaModel',
     'aiMode',
     'mcpExternalUrl',
     'appUpdateManifestUrl',

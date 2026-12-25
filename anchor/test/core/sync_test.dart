@@ -178,6 +178,21 @@ void main() {
     expect((await phone.tasks())['a']!.isCompleted, isFalse);
   });
 
+  test('local AI settings reach the other device', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('anchor_ai_mode', 'ollama');
+    await prefs.setString('anchor_ollama_model', 'qwen3:4b');
+    await mac.sync();
+
+    // The other device has its own, empty preferences.
+    SharedPreferences.setMockInitialValues({});
+    await phone.sync();
+
+    final received = await SharedPreferences.getInstance();
+    expect(received.getString('anchor_ai_mode'), 'ollama');
+    expect(received.getString('anchor_ollama_model'), 'qwen3:4b');
+  });
+
   test('changing the sync key does not delete anything', () async {
     await shareTwoTasks();
 

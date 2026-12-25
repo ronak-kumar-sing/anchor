@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/database.dart';
+import '../../data/local/local_ai_service.dart';
 import '../../data/remote/gemini_api.dart';
 import '../../modules/smarterphone/smarterphone_models.dart';
 import '../../providers/api_provider.dart';
@@ -478,9 +479,10 @@ class CloudSyncController extends Notifier<CloudSyncState> {
         'distractionLimitMinutes': settings.distractionLimitMinutes,
         'userName': settings.userName ?? '',
         'whatsappDigestEnabled': settings.whatsappDigestEnabled,
-        'ollamaUrl': prefs.getString('ai_ollama_url') ?? '',
-        'ollamaModel': prefs.getString('ai_ollama_model') ?? '',
-        'aiMode': prefs.getString('ai_provider_mode') ?? 'auto',
+        // Empty when never set, so a default does not override another device.
+        'ollamaUrl': prefs.getString(LocalAiService.ollamaUrlPrefsKey) ?? '',
+        'ollamaModel': prefs.getString(LocalAiService.ollamaModelPrefsKey) ?? '',
+        'aiMode': prefs.getString(LocalAiService.modePrefsKey) ?? '',
         'mcpExternalUrl': prefs.getString('mcp_external_url') ?? '',
         'appUpdateManifestUrl': prefs.getString('app_update_manifest_url') ?? '',
         'updatedAtMs': apiUpdatedMs,
@@ -872,11 +874,15 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     final mcpUrl = (remote['mcpExternalUrl'] as String? ?? '').trim();
     final updUrl = (remote['appUpdateManifestUrl'] as String? ?? '').trim();
 
-    if (ollamaUrl.isNotEmpty) await prefs.setString('ai_ollama_url', ollamaUrl);
-    if (ollamaModel.isNotEmpty) {
-      await prefs.setString('ai_ollama_model', ollamaModel);
+    if (ollamaUrl.isNotEmpty) {
+      await prefs.setString(LocalAiService.ollamaUrlPrefsKey, ollamaUrl);
     }
-    if (aiMode.isNotEmpty) await prefs.setString('ai_provider_mode', aiMode);
+    if (ollamaModel.isNotEmpty) {
+      await prefs.setString(LocalAiService.ollamaModelPrefsKey, ollamaModel);
+    }
+    if (aiMode.isNotEmpty) {
+      await prefs.setString(LocalAiService.modePrefsKey, aiMode);
+    }
     if (mcpUrl.isNotEmpty) await prefs.setString('mcp_external_url', mcpUrl);
     if (updUrl.isNotEmpty) {
       await prefs.setString('app_update_manifest_url', updUrl);
