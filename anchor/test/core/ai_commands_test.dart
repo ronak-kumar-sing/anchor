@@ -25,10 +25,10 @@ class _FakeGemini implements HttpClientAdapter {
           {
             'content': {
               'parts': [
-                {'text': 'OK'}
-              ]
-            }
-          }
+                {'text': 'OK'},
+              ],
+            },
+          },
         ],
       }),
       200,

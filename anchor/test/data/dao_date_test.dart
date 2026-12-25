@@ -17,12 +17,12 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> checkIn(JournalDao dao, int ago) => dao.upsertEntry(
-        JournalEntriesCompanion(
-          id: Value('j$ago'),
-          date: Value(daysAgo(ago)),
-          focusRating: const Value(5),
-        ),
-      );
+    JournalEntriesCompanion(
+      id: Value('j$ago'),
+      date: Value(daysAgo(ago)),
+      focusRating: const Value(5),
+    ),
+  );
 
   group('journal', () {
     // Regression: BETWEEN day..day+1 matched two midnight rows, and
@@ -51,9 +51,8 @@ void main() {
 
   group('tasks', () {
     Future<void> add(TaskDao dao, String id, DateTime? due) => dao.upsertTask(
-          TasksCompanion(
-              id: Value(id), title: Value(id), dueDate: Value(due)),
-        );
+      TasksCompanion(id: Value(id), title: Value(id), dueDate: Value(due)),
+    );
 
     test('a task due tomorrow is not due today', () async {
       final dao = TaskDao(db);
@@ -86,7 +85,8 @@ void main() {
 
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       await dao.upsertTask(
-          const TasksCompanion(id: Value('t'), title: Value('renamed')));
+        const TasksCompanion(id: Value('t'), title: Value('renamed')),
+      );
 
       final task = (await dao.getTaskById('t'))!;
       expect(task.title, 'renamed');

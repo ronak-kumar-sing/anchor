@@ -140,18 +140,20 @@ void main() {
     });
 
     test('the browser extension is still answered', () async {
-      final (status, allowOrigin, body) =
-          await send('GET', '/health', origin: 'chrome-extension://abc');
+      final (status, allowOrigin, body) = await send(
+        'GET',
+        '/health',
+        origin: 'chrome-extension://abc',
+      );
       expect(status, HttpStatus.ok);
       expect(allowOrigin, 'chrome-extension://abc');
       expect(body, contains('anchor-smarterphone-mcp'));
     });
 
     test('complete_task needs a keyword', () async {
-      expect(
-        await server.invokeLocalTool('complete_task', {'keyword': '  '}),
-        {'error': 'keyword required'},
-      );
+      expect(await server.invokeLocalTool('complete_task', {'keyword': '  '}), {
+        'error': 'keyword required',
+      });
     });
   });
 }
