@@ -92,6 +92,10 @@ class GeminiApi {
     return hasGeminiKey ? 'Cloud · $_model' : 'Offline';
   }
 
+  /// Sent as a header so the key never appears in a URL, where proxies, logs
+  /// and error messages would record it.
+  Options get _auth => Options(headers: {'x-goog-api-key': _apiKey});
+
   /// Test connectivity — sends a simple prompt and checks for a valid response.
   Future<bool> testConnection() async {
     final result = await testConnectionWithDetails();
@@ -106,7 +110,8 @@ class GeminiApi {
     _model = activeModel;
     try {
       final response = await _dio.post(
-        '/models/$activeModel:generateContent?key=$_apiKey',
+        '/models/$activeModel:generateContent',
+        options: _auth,
         data: {
           'contents': [
             {
@@ -162,7 +167,7 @@ class GeminiApi {
   Future<List<String>> listModels() async {
     if (!isConfigured) return [];
     try {
-      final response = await _dio.get('/models?key=$_apiKey');
+      final response = await _dio.get('/models', options: _auth);
       final models = response.data['models'] as List<dynamic>?;
       if (models == null) return [];
       return models
@@ -508,7 +513,8 @@ Format as a clear, day-by-day breakdown.
     _model = activeModel;
     try {
       final response = await _dio.post(
-        '/models/$activeModel:generateContent?key=$_apiKey',
+        '/models/$activeModel:generateContent',
+        options: _auth,
         data: {
           'contents': [
             {

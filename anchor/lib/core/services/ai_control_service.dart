@@ -44,6 +44,33 @@ class AiControlService {
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .trim();
 
+  static bool _hasWord(String lower, String pattern) =>
+      RegExp('\\b(?:$pattern)\\b').hasMatch(lower);
+
+  /// Whole words only: "list", "history" and "exist" all contain "ist".
+  @visibleForTesting
+  static bool asksForIndiaTime(String lower) =>
+      _hasWord(lower, 'ist|india time|indian time');
+
+  /// The optimizer preset a message asks for, or null. The message has to name
+  /// the phone or a part of it: "boost my productivity" is a question for the
+  /// coach, not a command to change the device.
+  @visibleForTesting
+  static String? requestedOptimizePreset(String lower) {
+    if (_hasWord(lower, r'(?:clean|clear) (?:the |my )?cache')) {
+      return 'clean_cache';
+    }
+    final wantsBoost = _hasWord(lower, r'optimi[sz]\w*|boost\w*');
+    final aboutPhone = _hasWord(
+      lower,
+      'phone|device|ram|battery|bgmi|gaming|game mode|cache|storage',
+    );
+    if (!wantsBoost || !aboutPhone) return null;
+    if (_hasWord(lower, 'cache|storage')) return 'clean_cache';
+    if (_hasWord(lower, 'battery|focus')) return 'focus_battery';
+    return 'bgmi_boost';
+  }
+
   /// Execute deterministic natural-language commands directly from the user's message.
   Future<List<String>> executeDirectUserCommand(
     String userText,
@@ -91,7 +118,7 @@ class AiControlService {
     if (lower.contains('game') &&
         (lower.contains('weekend') ||
             lower.contains('weak end') ||
-            lower.contains('sat') ||
+            _hasWord(lower, 'sat|saturdays?') ||
             lower.contains('weekday'))) {
       final disableWeekend = lower.contains('all day') ||
           lower.contains('every day') ||
@@ -117,7 +144,7 @@ class AiControlService {
       if (lower.contains('unlimited') ||
           lower.contains('no limit') ||
           lower.contains('remove limit') ||
-          lower.contains('off')) {
+          _hasWord(lower, 'off')) {
         await ref.read(focusGuardProvider.notifier).setGameDailyLimitMinutes(0);
         executed.add('Removed daily game timer limit');
       } else {
@@ -149,7 +176,7 @@ class AiControlService {
         lower.contains('full b&w') ||
         lower.contains('no colour') ||
         lower.contains('no color')) {
-      final turnOff = lower.contains('off') ||
+      final turnOff = _hasWord(lower, 'off') ||
           lower.contains('disable') ||
           lower.contains('restore color') ||
           lower.contains('restore colour');
@@ -189,9 +216,7 @@ class AiControlService {
     }
 
     // 5. Switch to India time (IST) or SmarterPhone theme / retro mode
-    if (lower.contains('india time') ||
-        lower.contains('ist') ||
-        lower.contains('indian time')) {
+    if (asksForIndiaTime(lower)) {
       await ref
           .read(smarterPhoneProvider.notifier)
           .setWorldClock('India (IST)', 330);
@@ -229,18 +254,8 @@ class AiControlService {
     }
 
     // 7. Phone optimization presets (BGMI boost, Focus battery, Cache trim)
-    if (lower.contains('optimiz') ||
-        lower.contains('boost') ||
-        lower.contains('clean cache') ||
-        lower.contains('clear cache')) {
-      final String preset;
-      if (lower.contains('cache') || lower.contains('storage')) {
-        preset = 'clean_cache';
-      } else if (lower.contains('battery') || lower.contains('focus')) {
-        preset = 'focus_battery';
-      } else {
-        preset = 'bgmi_boost';
-      }
+    final preset = requestedOptimizePreset(lower);
+    if (preset != null) {
       final summary =
           await ref.read(phoneOptimizerProvider.notifier).applyPreset(preset);
       executed.add(summary);
