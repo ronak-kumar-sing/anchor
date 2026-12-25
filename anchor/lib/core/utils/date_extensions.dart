@@ -1,3 +1,12 @@
+/// Calendar days from [from] to [to], ignoring the time of day.
+///
+/// `to.difference(from).inDays` counts whole 24-hour blocks, so a target ten
+/// days away read as nine for most of the day.
+int calendarDaysBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day)
+        .difference(DateTime.utc(from.year, from.month, from.day))
+        .inDays;
+
 /// DateTime extensions for Anchor's date formatting needs.
 extension DateTimeExtensions on DateTime {
   /// Returns a friendly date string like "Monday, June 7".

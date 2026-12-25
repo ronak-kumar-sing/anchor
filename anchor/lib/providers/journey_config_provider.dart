@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/utils/date_extensions.dart';
 import '../features/streak/models/streak_day.dart';
 import '../features/streak/services/streak_calculator.dart';
 import 'database_provider.dart';
@@ -33,42 +34,36 @@ class JourneyConfig {
   int get elapsedDays => (totalDays - daysRemaining).clamp(0, totalDays);
 }
 
-/// Computes the journey configuration from settings.
-final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
-  final settings = await ref.watch(settingsProvider.future);
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-
-  final goalDate = settings.independenceDate;
-  final startDate = settings.independenceStartDate;
-  final rawLabel = settings.independenceLabel?.trim();
-  final label = (rawLabel != null && rawLabel.isNotEmpty)
-      ? rawLabel
+/// Works out the countdown window from the saved goal and start dates.
+JourneyConfig computeJourney({
+  required DateTime? goalDate,
+  required DateTime? startDate,
+  required String? rawLabel,
+  required DateTime now,
+}) {
+  final trimmed = rawLabel?.trim();
+  final label = (trimmed != null && trimmed.isNotEmpty)
+      ? trimmed
       : 'INDEPENDENCE CLOCK';
+
+  final int rawRemaining =
+      goalDate != null ? calendarDaysBetween(now, goalDate) : 365;
 
   final int totalDays;
   if (goalDate != null && startDate != null) {
-    final goalDay = DateTime(goalDate.year, goalDate.month, goalDate.day);
-    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-    totalDays = math.max(1, goalDay.difference(startDay).inDays);
+    totalDays = math.max(1, calendarDaysBetween(startDate, goalDate));
   } else {
-    totalDays = 365;
-  }
-
-  final int rawRemaining;
-  if (goalDate != null) {
-    final goalDay = DateTime(goalDate.year, goalDate.month, goalDate.day);
-    rawRemaining = goalDay.difference(today).inDays;
-  } else {
-    rawRemaining = 365;
+    // Without a start date the window is a year, stretched when the goal is
+    // further off. A fixed 365 put the window entirely in the future, so
+    // today's check-ins never showed and the streak stayed at zero.
+    totalDays = math.max(365, rawRemaining);
   }
 
   final bool isGoalReached = goalDate != null && rawRemaining <= 0;
   final int daysRemaining = math.max(0, rawRemaining);
 
-  final double progress = totalDays > 0
-      ? (1.0 - (daysRemaining / totalDays)).clamp(0.0, 1.0)
-      : 0.0;
+  final double progress =
+      (1.0 - (daysRemaining / totalDays)).clamp(0.0, 1.0);
 
   return JourneyConfig(
     goalDate: goalDate,
@@ -78,6 +73,17 @@ final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
     progress: progress,
     label: label,
     isGoalReached: isGoalReached,
+  );
+}
+
+/// Computes the journey configuration from settings.
+final journeyConfigProvider = FutureProvider<JourneyConfig>((ref) async {
+  final settings = await ref.watch(settingsProvider.future);
+  return computeJourney(
+    goalDate: settings.independenceDate,
+    startDate: settings.independenceStartDate,
+    rawLabel: settings.independenceLabel,
+    now: DateTime.now(),
   );
 });
 

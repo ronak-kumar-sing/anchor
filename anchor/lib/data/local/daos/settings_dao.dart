@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/utils/date_extensions.dart';
 import '../database.dart';
 import '../tables/settings_table.dart';
 
@@ -97,6 +98,6 @@ class SettingsDao extends DatabaseAccessor<AnchorDatabase> with _$SettingsDaoMix
   Future<int?> getDaysRemaining() async {
     final settings = await getSettings();
     if (settings.independenceDate == null) return null;
-    return settings.independenceDate!.difference(DateTime.now()).inDays;
+    return calendarDaysBetween(DateTime.now(), settings.independenceDate!);
   }
 }
