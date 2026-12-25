@@ -14,23 +14,23 @@ void main() {
     await dao.getSettings();
     await dao.updateSettings(
       const AppSettingsCompanion(
+        // An empty field left by the Settings screen counts as not set.
+        todoistApiToken: Value(''),
         geminiApiKey: Value('saved-key'),
         weatherCity: Value('Delhi'),
       ),
     );
 
     // A .env with only some values set.
-    Future<void> load() async => dao.updateSettings(
-      settingsFromEnv(
-        await dao.getSettings(),
-        todoistToken: 'env-token',
-        weatherCity: '',
-      ),
+    Future<AppSetting> load() => loadSettingsWithEnv(
+      dao,
+      todoistToken: 'env-token',
+      weatherCity: '',
     );
     await load();
-    await load(); // Nothing left to fill the second time.
+    // Nothing left to fill the second time. What it returns is what startup uses.
+    final settings = await load();
 
-    final settings = await dao.getSettings();
     expect(settings.todoistApiToken, 'env-token');
     expect(settings.geminiApiKey, 'saved-key');
     expect(settings.weatherCity, 'Delhi');
