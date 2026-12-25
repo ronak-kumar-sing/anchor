@@ -12,6 +12,9 @@ const BLOCKED_SYNC_KEY_HASHES = new Set([
   'b0f25f00b1775c9e7062575fb568256bc376e80f5c484bc3df00e3d1ba4c8240',
 ]);
 
+// Collections a device can delete records from.
+const DELETABLE = ['tasks', 'placements', 'progressDimensions', 'progressValues'];
+
 const memoryStore = globalThis.__anchorMemoryStore || new Map();
 globalThis.__anchorMemoryStore = memoryStore;
 
@@ -150,6 +153,21 @@ function mergeJournal(existingList = [], incomingList = []) {
       map.set(k, item);
       continue;
     }
+    const prevTs = Number(prev.updatedAtMs || 0);
+    const nextTs = Number(item.updatedAtMs || 0);
+    if (prevTs !== nextTs) {
+      // One copy is newer: its values win, and it can also clear a note.
+      const [older, newer] = nextTs > prevTs ? [prev, item] : [item, prev];
+      const filled = Object.fromEntries(
+        Object.entries(newer).filter(([, v]) => v !== null && v !== undefined),
+      );
+      map.set(k, {
+        ...older,
+        ...filled,
+        tasksCompleted: Math.max(Number(prev.tasksCompleted || 0), Number(item.tasksCompleted || 0)),
+      });
+      continue;
+    }
     map.set(k, {
       ...prev,
       ...item,
@@ -171,6 +189,31 @@ function mergeJournal(existingList = [], incomingList = []) {
     });
   }
   return Array.from(map.values());
+}
+
+// Keeps the latest time each record was deleted.
+export function mergeDeletions(prev = {}, next = {}) {
+  const merged = {};
+  for (const name of DELETABLE) {
+    const ids = { ...(prev[name] || {}) };
+    for (const [id, at] of Object.entries(next[name] || {})) {
+      ids[id] = Math.max(Number(ids[id] || 0), Number(at) || 0);
+    }
+    merged[name] = ids;
+  }
+  return merged;
+}
+
+// Drops deleted records. A record changed after it was deleted survives, and its
+// deletion is forgotten.
+export function applyDeletions(items, deletedIds) {
+  return items.filter((item) => {
+    const id = String(item.id);
+    if (!Object.hasOwn(deletedIds, id)) return true;
+    if (Number(item.updatedAtMs || 0) <= deletedIds[id]) return false;
+    delete deletedIds[id];
+    return true;
+  });
 }
 
 function mergeApiConfig(prev = {}, next = {}) {
@@ -210,7 +253,7 @@ function mergeApiConfig(prev = {}, next = {}) {
   return merged;
 }
 
-function mergeWorkspace(prev, incoming, body) {
+export function mergeWorkspace(prev, incoming, body) {
   const base = prev || {
     apiConfig: {},
     tasks: [],
@@ -261,13 +304,18 @@ function mergeWorkspace(prev, incoming, body) {
       ? { ...(base.phoneStats || {}), ...(incoming.phoneStats || {}) }
       : (base.phoneStats || incoming.phoneStats || {});
 
+  const deletions = mergeDeletions(base.deletions, incoming.deletions);
+  const kept = (name) =>
+    applyDeletions(mergeById(base[name], incoming[name], 'id'), deletions[name]);
+
   return {
     apiConfig: mergeApiConfig(base.apiConfig, incoming.apiConfig),
-    tasks: mergeById(base.tasks, incoming.tasks, 'id'),
+    tasks: kept('tasks'),
     journal: mergeJournal(base.journal, incoming.journal),
-    progressDimensions: mergeById(base.progressDimensions, incoming.progressDimensions, 'id'),
-    progressValues: mergeById(base.progressValues, incoming.progressValues, 'id'),
-    placements: mergeById(base.placements, incoming.placements, 'id'),
+    progressDimensions: kept('progressDimensions'),
+    progressValues: kept('progressValues'),
+    placements: kept('placements'),
+    deletions,
     focusGuard: mergedFocusGuard,
     smarterPhone: mergedSmarterPhone,
     phoneStats: mergedPhoneStats,

@@ -25,6 +25,7 @@ import '../../providers/sync_provider.dart';
 import '../../providers/task_provider.dart';
 import '../constants/env_config.dart';
 import 'focus_guard_service.dart';
+import 'sync_ledger.dart';
 
 const String kDefaultCloudBackendUrl = 'https://anchor-cloud-backend.vercel.app';
 /// Sync keys must be at least this long. The key is the only thing that
@@ -116,7 +117,7 @@ class CloudSyncState {
   const CloudSyncState({
     this.backendUrl = kDefaultCloudBackendUrl,
     this.syncKey = '',
-    this.autoSyncEnabled = true,
+    this.autoSyncEnabled = false,
     this.syncing = false,
     this.connected = false,
     this.storageBackend = 'vercel-blob',
@@ -200,7 +201,8 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       syncKey = generateSyncKey();
       await prefs.setString(_kSyncKey, syncKey);
     }
-    final autoEnabled = prefs.getBool(_kAutoSync) ?? true;
+    // Off until the user asks for it: nothing leaves the device by itself.
+    final autoEnabled = prefs.getBool(_kAutoSync) ?? false;
 
     state = state.copyWith(
       backendUrl: backendUrl,
@@ -242,6 +244,10 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     // Refuse a bad key but still save the URL and auto-sync changes.
     final nextKey = keyError == null ? requestedKey : state.syncKey;
     final nextAuto = autoSyncEnabled ?? state.autoSyncEnabled;
+    // Deletions recorded for one workspace must not be sent to another.
+    if (nextKey != state.syncKey || nextUrl != state.backendUrl.trim()) {
+      await SyncLedger(ref.read(databaseProvider)).clear();
+    }
 
     await prefs.setString(_kBackendUrl, nextUrl);
     await prefs.setString(_kSyncKey, nextKey);
@@ -283,10 +289,145 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     return Platform.operatingSystem;
   }
 
+  /// Local records in the shape the sync backend stores them.
+  Future<Map<String, List<Map<String, dynamic>>>> _exportRecords(
+    AnchorDatabase db,
+  ) async {
+    // Tasks
+    final localTasks = await db.select(db.tasks).get();
+    final tasksJson = localTasks
+        .map((t) => {
+              'id': t.id,
+              'title': t.title,
+              'description': t.description,
+              'dueDateIso': t.dueDate?.toIso8601String(),
+              'priority': t.priority,
+              'label': t.label,
+              'projectName': t.projectName,
+              'todoistProjectId': t.todoistProjectId,
+              'parentId': t.parentId,
+              'todoistParentId': t.todoistParentId,
+              'sortOrder': t.sortOrder,
+              'isCompleted': t.isCompleted,
+              'completedAtIso': t.completedAt?.toIso8601String(),
+              'createdAtIso': t.createdAt.toIso8601String(),
+              'isRecurring': t.isRecurring,
+              'recurringSchedule': t.recurringSchedule,
+              'source': t.source,
+              'todoistId': t.todoistId,
+              'updatedAtMs': (t.completedAt ?? t.createdAt).millisecondsSinceEpoch,
+            })
+        .toList();
+
+    // Journal / streak check-ins
+    final localJournal = await db.select(db.journalEntries).get();
+    final journalJson = localJournal
+        .map((j) => {
+              'id': j.id,
+              'dateKey':
+                  '${j.date.year}-${j.date.month.toString().padLeft(2, '0')}-${j.date.day.toString().padLeft(2, '0')}',
+              'dateIso': j.date.toIso8601String(),
+              'sleepRating': j.sleepRating,
+              'energyRating': j.energyRating,
+              'focusRating': j.focusRating,
+              'moodRating': j.moodRating,
+              'reflection': j.reflection,
+              'moodNote': j.moodNote,
+              'dailyIntention': j.dailyIntention,
+              'endOfDayNote': j.endOfDayNote,
+              'tasksCompleted': j.tasksCompleted,
+              'createdAtIso': j.createdAt.toIso8601String(),
+              // Check-ins have no edit time; the ledger sets one on changes.
+              'updatedAtMs': 0,
+            })
+        .toList();
+
+    // Progress dimensions & values
+    final localDims = await db.select(db.progressDimensions).get();
+    final dimsJson = localDims
+        .map((d) => {
+              'id': d.id,
+              'name': d.name,
+              'weeklyTarget': d.weeklyTarget,
+              'unit': d.unit,
+              'isAutomatic': d.isAutomatic,
+              'colorHex': d.colorHex,
+              'sortOrder': d.sortOrder,
+              'createdAtIso': d.createdAt.toIso8601String(),
+              // A new install seeds default dimensions, which must not
+              // override the ones already in the workspace.
+              'updatedAtMs': 0,
+            })
+        .toList();
+
+    final localValues = await db.select(db.progressValues).get();
+    final valuesJson = localValues
+        .map((v) => {
+              'id': v.id,
+              'dimensionId': v.dimensionId,
+              'dateIso': v.date.toIso8601String(),
+              'value': v.value,
+              'updatedAtMs': v.date.millisecondsSinceEpoch,
+            })
+        .toList();
+
+    // Placements
+    final localPlacements = await db.select(db.placements).get();
+    final placementsJson = localPlacements
+        .map((p) => {
+              'id': p.id,
+              'company': p.company,
+              'role': p.role,
+              'status': p.status,
+              'appliedDateIso': p.appliedDate.toIso8601String(),
+              'nextStep': p.nextStep,
+              'nextStepDateIso': p.nextStepDate?.toIso8601String(),
+              'notes': p.notes,
+              'updatedAtMs': p.appliedDate.millisecondsSinceEpoch,
+            })
+        .toList();
+
+    return {
+      'tasks': tasksJson,
+      'journal': journalJson,
+      'progressDimensions': dimsJson,
+      'progressValues': valuesJson,
+      'placements': placementsJson,
+    };
+  }
+
+  static Map<String, Map<String, Map<String, dynamic>>> _byId(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) =>
+      {
+        for (final MapEntry(key: name, value: list) in records.entries)
+          name: {for (final record in list) record['id'] as String: record},
+      };
+
+  Future<void> _deleteLocal(
+    AnchorDatabase db,
+    String collection,
+    String id,
+  ) async {
+    switch (collection) {
+      case 'tasks':
+        await (db.delete(db.tasks)..where((t) => t.id.equals(id))).go();
+      case 'placements':
+        await (db.delete(db.placements)..where((p) => p.id.equals(id))).go();
+      case 'progressDimensions':
+        await (db.delete(db.progressDimensions)..where((d) => d.id.equals(id)))
+            .go();
+      case 'progressValues':
+        await (db.delete(db.progressValues)..where((v) => v.id.equals(id))).go();
+    }
+  }
+
   /// Pushes local state + merges with live Vercel Blob cloud state, then applies
   /// any newer tasks, check-ins, Focus rules, and API keys back into local Drift/prefs.
   Future<bool> syncNow({bool silent = false}) async {
     await _loadFuture;
+    // Silent syncs are the automatic ones, so they follow the auto-sync switch.
+    if (silent && !state.autoSyncEnabled) return false;
     if (state.syncing) return false;
     final cleanUrl = state.backendUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final cleanKey = state.syncKey.trim();
@@ -311,95 +452,15 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       final db = ref.read(databaseProvider);
       final settings = await ref.read(settingsDaoProvider).getSettings();
 
-      // 1. Export Tasks
-      final localTasks = await db.select(db.tasks).get();
-      final tasksJson = localTasks
-          .map((t) => {
-                'id': t.id,
-                'title': t.title,
-                'description': t.description,
-                'dueDateIso': t.dueDate?.toIso8601String(),
-                'priority': t.priority,
-                'label': t.label,
-                'projectName': t.projectName,
-                'todoistProjectId': t.todoistProjectId,
-                'parentId': t.parentId,
-                'todoistParentId': t.todoistParentId,
-                'sortOrder': t.sortOrder,
-                'isCompleted': t.isCompleted,
-                'completedAtIso': t.completedAt?.toIso8601String(),
-                'createdAtIso': t.createdAt.toIso8601String(),
-                'isRecurring': t.isRecurring,
-                'recurringSchedule': t.recurringSchedule,
-                'source': t.source,
-                'todoistId': t.todoistId,
-                'updatedAtMs': (t.completedAt ?? t.createdAt).millisecondsSinceEpoch,
-              })
-          .toList();
-
-      // 2. Export Journal / Streak Check-ins
-      final localJournal = await db.select(db.journalEntries).get();
-      final journalJson = localJournal
-          .map((j) => {
-                'id': j.id,
-                'dateKey':
-                    '${j.date.year}-${j.date.month.toString().padLeft(2, '0')}-${j.date.day.toString().padLeft(2, '0')}',
-                'dateIso': j.date.toIso8601String(),
-                'sleepRating': j.sleepRating,
-                'energyRating': j.energyRating,
-                'focusRating': j.focusRating,
-                'moodRating': j.moodRating,
-                'reflection': j.reflection,
-                'moodNote': j.moodNote,
-                'dailyIntention': j.dailyIntention,
-                'endOfDayNote': j.endOfDayNote,
-                'tasksCompleted': j.tasksCompleted,
-                'createdAtIso': j.createdAt.toIso8601String(),
-              })
-          .toList();
-
-      // 3. Export Progress Dimensions & Values
-      final localDims = await db.select(db.progressDimensions).get();
-      final dimsJson = localDims
-          .map((d) => {
-                'id': d.id,
-                'name': d.name,
-                'weeklyTarget': d.weeklyTarget,
-                'unit': d.unit,
-                'isAutomatic': d.isAutomatic,
-                'colorHex': d.colorHex,
-                'sortOrder': d.sortOrder,
-                'createdAtIso': d.createdAt.toIso8601String(),
-                'updatedAtMs': d.createdAt.millisecondsSinceEpoch,
-              })
-          .toList();
-
-      final localValues = await db.select(db.progressValues).get();
-      final valuesJson = localValues
-          .map((v) => {
-                'id': v.id,
-                'dimensionId': v.dimensionId,
-                'dateIso': v.date.toIso8601String(),
-                'value': v.value,
-                'updatedAtMs': v.date.millisecondsSinceEpoch,
-              })
-          .toList();
-
-      // 4. Export Placements
-      final localPlacements = await db.select(db.placements).get();
-      final placementsJson = localPlacements
-          .map((p) => {
-                'id': p.id,
-                'company': p.company,
-                'role': p.role,
-                'status': p.status,
-                'appliedDateIso': p.appliedDate.toIso8601String(),
-                'nextStep': p.nextStep,
-                'nextStepDateIso': p.nextStepDate?.toIso8601String(),
-                'notes': p.notes,
-                'updatedAtMs': p.appliedDate.millisecondsSinceEpoch,
-              })
-          .toList();
+      // 1-4. Export synced records, noting what was edited or deleted here
+      final ledger = SyncLedger(db);
+      final records = await _exportRecords(db);
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final deletions = <String, Map<String, int>>{};
+      for (final MapEntry(key: name, value: list) in records.entries) {
+        final deleted = await ledger.stamp(name, list, nowMs: nowMs);
+        if (deleted.isNotEmpty) deletions[name] = deleted;
+      }
 
       // 5. Export API keys & configuration
       final apiUpdatedMs = prefs.getInt(_kApiUpdatedMs) ?? 0;
@@ -489,11 +550,8 @@ class CloudSyncController extends Notifier<CloudSyncState> {
               'platform': _currentPlatformName(),
               'payload': {
                 'apiConfig': apiConfig,
-                'tasks': tasksJson,
-                'journal': journalJson,
-                'progressDimensions': dimsJson,
-                'progressValues': valuesJson,
-                'placements': placementsJson,
+                ...records,
+                'deletions': deletions,
                 'focusGuard': focusGuardJson,
                 'smarterPhone': smarterPhoneJson,
                 'phoneStats': ?phoneStatsJson,
@@ -520,9 +578,57 @@ class CloudSyncController extends Notifier<CloudSyncState> {
           workspace['apiConfig'] as Map<String, dynamic>? ?? const {};
       await _applyRemoteApiConfig(prefs, settings, remoteApi);
 
+      // Records edited while the request was in flight are left alone and go up
+      // next time.
+      final sent = _byId(records);
+      final current = _byId(await _exportRecords(db));
+      bool editedMeanwhile(String name, String id) {
+        final before = sent[name]?[id];
+        final after = current[name]?[id];
+        if (before == null || after == null) return before != after;
+        return SyncLedger.hashOf(before) != SyncLedger.hashOf(after);
+      }
+
+      // Delete what was deleted on another device
+      final remoteDeletions =
+          workspace['deletions'] as Map<String, dynamic>? ?? const {};
+      for (final name in kDeletableCollections) {
+        final known = await ledger.entries(name);
+        final gone =
+            remoteDeletions[name] as Map<String, dynamic>? ?? const {};
+        for (final MapEntry(key: id, value: at) in gone.entries) {
+          final deletedAt = (at as num).toInt();
+          final entry = known[id];
+          final editedSince = entry != null &&
+              !entry.deleted &&
+              entry.updatedAtMs > deletedAt;
+          if (editedSince || editedMeanwhile(name, id)) continue;
+          await _deleteLocal(db, name, id);
+          await ledger.rememberDeleted(name, id, deletedAt);
+        }
+      }
+
+      final applied = <(String, String, int)>[];
+      Future<List<Map<String, dynamic>>> incoming(String name) async {
+        final known = await ledger.entries(name);
+        return (workspace[name] as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>()
+            .where((record) {
+          final id = record['id'] as String? ?? '';
+          if (id.isEmpty || editedMeanwhile(name, id)) return false;
+          final ms = (record['updatedAtMs'] as num?)?.toInt() ?? 0;
+          // Deleted here, and the server's copy is no newer than that.
+          final entry = known[id];
+          if (entry != null && entry.deleted && entry.updatedAtMs >= ms) {
+            return false;
+          }
+          applied.add((name, id, ms));
+          return true;
+        }).toList();
+      }
+
       // 10. Apply merged Tasks
-      final remoteTasks = (workspace['tasks'] as List<dynamic>? ?? const [])
-          .cast<Map<String, dynamic>>();
+      final remoteTasks = await incoming('tasks');
       final taskDao = ref.read(taskDaoProvider);
       for (final rt in remoteTasks) {
         final id = rt['id'] as String? ?? '';
@@ -557,8 +663,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
       }
 
       // 11. Apply merged Journal entries
-      final remoteJournal = (workspace['journal'] as List<dynamic>? ?? const [])
-          .cast<Map<String, dynamic>>();
+      final remoteJournal = await incoming('journal');
       final journalDao = ref.read(journalDaoProvider);
       for (final rj in remoteJournal) {
         final id = rj['id'] as String? ?? '';
@@ -586,9 +691,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
 
       // 12. Apply Progress dimensions & values
       final progressDao = ref.read(progressDaoProvider);
-      final remoteDims =
-          (workspace['progressDimensions'] as List<dynamic>? ?? const [])
-              .cast<Map<String, dynamic>>();
+      final remoteDims = await incoming('progressDimensions');
       for (final rd in remoteDims) {
         final id = rd['id'] as String? ?? '';
         final name = rd['name'] as String? ?? '';
@@ -603,9 +706,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
           sortOrder: Value((rd['sortOrder'] as num?)?.toInt() ?? 0),
         ));
       }
-      final remoteVals =
-          (workspace['progressValues'] as List<dynamic>? ?? const [])
-              .cast<Map<String, dynamic>>();
+      final remoteVals = await incoming('progressValues');
       for (final rv in remoteVals) {
         final dimId = rv['dimensionId'] as String? ?? '';
         final dt = rv['dateIso'] != null
@@ -621,9 +722,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
 
       // 13. Apply Placements
       final placementDao = ref.read(placementDaoProvider);
-      final remotePlacements =
-          (workspace['placements'] as List<dynamic>? ?? const [])
-              .cast<Map<String, dynamic>>();
+      final remotePlacements = await incoming('placements');
       for (final rp in remotePlacements) {
         final id = rp['id'] as String? ?? '';
         final company = rp['company'] as String? ?? '';
@@ -643,6 +742,13 @@ class CloudSyncController extends Notifier<CloudSyncState> {
               : null,
           notes: rp['notes'] as String?,
         ));
+      }
+
+      // Remember what was just applied, so it does not look like a local edit
+      final after = _byId(await _exportRecords(db));
+      for (final (name, id, ms) in applied) {
+        final record = after[name]?[id];
+        if (record != null) await ledger.remember(name, record, ms);
       }
 
       // 14. Apply newer Focus Guard & SmarterPhone preferences

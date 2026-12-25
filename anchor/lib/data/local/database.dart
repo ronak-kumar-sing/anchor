@@ -12,6 +12,7 @@ import 'tables/whatsapp_digest_table.dart';
 import 'tables/whatsapp_group_table.dart';
 import 'tables/whatsapp_raw_message_table.dart';
 import 'tables/placement_table.dart';
+import 'tables/sync_table.dart';
 
 part 'database.g.dart';
 
@@ -28,6 +29,7 @@ part 'database.g.dart';
   WhatsappGroups,
   WhatsappRawMessages,
   Placements,
+  SyncRecords,
 ])
 class AnchorDatabase extends _$AnchorDatabase {
   AnchorDatabase() : super(_openConnection());
@@ -35,7 +37,7 @@ class AnchorDatabase extends _$AnchorDatabase {
   AnchorDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -68,6 +70,10 @@ class AnchorDatabase extends _$AnchorDatabase {
             await m.addColumn(tasks, tasks.parentId);
             await m.addColumn(tasks, tasks.todoistParentId);
             await m.addColumn(tasks, tasks.sortOrder);
+          }
+          if (from < 7) {
+            // v6 → v7: remember what was last synced, to carry edits and deletes
+            await m.createTable(syncRecords);
           }
         },
       );
