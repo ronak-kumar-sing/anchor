@@ -12,7 +12,7 @@ import 'core/services/focus_guard_service.dart';
 import 'core/services/mcp_bridge_service.dart';
 import 'core/services/notification_feed_service.dart';
 import 'core/theme/app_theme.dart';
-import 'data/local/database.dart' show AppSettingsCompanion;
+import 'data/local/database.dart' show AppSetting, AppSettingsCompanion;
 import 'features/streak/services/widget_sync_service.dart';
 import 'modules/smarterphone/launcher_service.dart';
 import 'modules/smarterphone/smarterphone_models.dart';
@@ -85,6 +85,29 @@ class AnchorApp extends ConsumerWidget {
   }
 }
 
+/// Values from `.env` for the settings that are still empty. What the user saved
+/// in the app is never overwritten.
+@visibleForTesting
+AppSettingsCompanion settingsFromEnv(
+  AppSetting saved, {
+  String? todoistToken,
+  String? geminiKey,
+  String? userName,
+  String? weatherCity,
+}) {
+  Value<String?> fill(String? current, String? fromEnv) =>
+      (current ?? '').isEmpty && (fromEnv ?? '').isNotEmpty
+          ? Value(fromEnv)
+          : const Value.absent();
+
+  return AppSettingsCompanion(
+    todoistApiToken: fill(saved.todoistApiToken, todoistToken),
+    geminiApiKey: fill(saved.geminiApiKey, geminiKey),
+    userName: fill(saved.userName, userName),
+    weatherCity: fill(saved.weatherCity, weatherCity),
+  );
+}
+
 /// Initializes APIs from saved settings and starts notification listeners.
 class _ApiInitializer extends ConsumerStatefulWidget {
   final Widget child;
@@ -126,17 +149,13 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
     // Initialize local AI coordinator (scans installed GGUFs & probes Ollama).
     await ref.read(localAiServiceProvider).initialize();
 
-    final needsSave = (settings.todoistApiToken == null ||
-            settings.todoistApiToken!.isEmpty) &&
-        EnvConfig.todoistApiToken != null;
-    if (needsSave) {
-      await dao.updateSettings(AppSettingsCompanion(
-        todoistApiToken: Value(EnvConfig.todoistApiToken ?? ''),
-        geminiApiKey: Value(EnvConfig.geminiApiKey ?? ''),
-        userName: Value(EnvConfig.userName ?? ''),
-        weatherCity: Value(EnvConfig.weatherCity ?? ''),
-      ));
-    }
+    await dao.updateSettings(settingsFromEnv(
+      settings,
+      todoistToken: EnvConfig.todoistApiToken,
+      geminiKey: EnvConfig.geminiApiKey,
+      userName: EnvConfig.userName,
+      weatherCity: EnvConfig.weatherCity,
+    ));
 
     await ref.read(notificationFeedProvider.notifier).ensureListening();
     debugPrint('[App] Notification & WhatsApp Feed Initialized');

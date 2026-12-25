@@ -57,6 +57,7 @@ linux/flutter/generated_plugins.cmake
 .env
 .env.*
 *.env
+!.env.example
 
 # Node.js / npm (root-only; whatsapp-bridge has its own tracked package.json)
 node_modules/
