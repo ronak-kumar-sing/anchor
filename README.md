@@ -1,171 +1,191 @@
-# Anchor — Personal Student Life OS
+# Anchor: a personal student life OS
 
 > **Stop reacting to your day. Start owning it.**
 
-Anchor is one dashboard for your student life. It answers four questions every morning:
-**Where did my time go? How much time do I have left? Am I progressing? What's happening around me?**
+[![CI](https://github.com/ronak-kumar-sing/anchor/actions/workflows/ci.yml/badge.svg)](https://github.com/ronak-kumar-sing/anchor/actions/workflows/ci.yml)
 
-🌐 **Website: [ronak-kumar-sing.github.io/anchor](https://ronak-kumar-sing.github.io/anchor/)**
+Anchor is one dashboard for a student's day. It shows where your time went, how much is left before your goal date, whether you are making progress, and what needs attention. It is a Flutter app released for **Android** and **macOS** (it also has Windows, Linux and Web targets), with a small sync backend and a browser extension.
 
-It runs on **Android** and **macOS** (with Windows, Linux and Web buildable from source). Your data stays on your device unless you turn on sync.
+Website: [ronak-kumar-sing.github.io/anchor](https://ronak-kumar-sing.github.io/anchor/)
 
 <p align="center">
-  <img src="docs/screenshots/android-dashboard.png" width="280" alt="Anchor dashboard" />
+  <img src="docs/screenshots/android-dashboard.png" width="280" alt="Anchor dashboard on Android" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/android-setup.png" width="280" alt="Anchor permission setup" />
+  <img src="docs/screenshots/android-setup.png" width="280" alt="Anchor permission setup on Android" />
 </p>
 
----
+## Features
 
-## ⬇️ Download
+- **Morning Brief:** today's tasks, an intention line, a check-in, weather and an AI coach
+- **Independence Clock:** days left until your target date, with a streak and a timeline
+- **Task Center:** tasks and subtasks, with optional two-way Todoist sync
+- **Progress board:** streaks, journal and weekly trends
+- **Placement tracker:** applications and preparation topics
+- **AI coach:** a small on-device model, a local Ollama server, or Gemini
+- **Focus tools (Android):** screen-time view, app blocking, grayscale, a minimal home launcher and two home-screen widgets
+- **WhatsApp digest:** picks deadlines and notices out of group messages
+- **Desktop extras:** a local server (`http://127.0.0.1:8765`) that the browser extension and MCP clients connect to
 
-| Platform | Download | Requirements |
+## Download
+
+| Platform | File | Requirements |
 |---|---|---|
-| **Android** | [**Anchor-android.apk**](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-android.apk) | Android 7.0+ |
-| **macOS** | [**Anchor-macOS.dmg**](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-macOS.dmg) | macOS 12+ (Apple Silicon & Intel) |
+| Android | [Anchor-android.apk](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-android.apk) | Android 7.0+ |
+| macOS | [Anchor-macOS.dmg](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-macOS.dmg) | macOS 12+ |
 
-All versions and checksums: **[Releases page](https://github.com/ronak-kumar-sing/anchor/releases)**
+Checksums are on the [Releases page](https://github.com/ronak-kumar-sing/anchor/releases).
 
----
+> **The v1.0.0 downloads are older than the code here.** They turn cloud sync on by default (switch off **Settings → Cloud Sync → Auto-Sync** if you do not want your data uploaded), and they do not carry deletions between devices. Build from source for the current behaviour.
 
-## 📱 Install on Android
+### Install on Android
 
-1. Open the **[APK download link](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-android.apk)** on your phone.
-2. When the download finishes, tap the file (or find it in **Files → Downloads**).
-3. If Android says *"For your security, your phone is not allowed to install unknown apps from this source"*:
-   tap **Settings** → turn on **Allow from this source** → go back.
-4. Tap **Install**.
-5. If **Google Play Protect** shows a warning ("App not scanned" or "Unsafe app"), tap **More details → Install anyway**.
-   This appears because the app isn't on the Play Store and asks for screen-time and accessibility access, which the focus features need.
-6. Open **Anchor** and go through **Permission Control** (you can tap **Skip** and grant later).
+1. Open the APK link on your phone and tap the downloaded file.
+2. If Android blocks it, tap **Settings**, turn on **Allow from this source**, and go back.
+3. Tap **Install**. If Play Protect warns you, choose **More details → Install anyway**. The app is not on the Play Store and asks for sensitive permissions.
+4. Open Anchor and go through the permission screen. Every permission can be skipped and granted later.
 
-### Permissions explained
+| Permission | Used for |
+|---|---|
+| Notifications | Morning brief and reminders |
+| Storage | Saving your data on the device |
+| Usage access | Screen time per app |
+| Accessibility ("Anchor Focus Guard") | Blocking distracting apps |
+| Notification access | WhatsApp digest |
+| Display over other apps | Requested, but no floating widget is built yet. You can skip it. |
 
-| Permission | Why Anchor asks | Required? |
-|---|---|---|
-| Notifications | Morning brief and task reminders | Recommended |
-| Storage | Save journal, progress and settings locally | Recommended |
-| Usage Access | Show your real screen time per app | For Screen Mirror |
-| Display over other apps | Floating screen-time widget | Optional |
-| Accessibility ("Anchor Focus Guard") | Block distracting apps during focus time | Optional |
-| Notification access | WhatsApp Digest (summarise group messages) | Optional |
+On Android 13+, if Accessibility is greyed out, open **Settings → Apps → Anchor → ⋮ → Allow restricted settings**.
 
-To grant **Usage Access**, **Accessibility** or **Notification access** later, go to Android **Settings**, search for the name, then pick **Anchor**.
-On Android 13+, if Accessibility is greyed out ("Restricted setting"), open **Settings → Apps → Anchor → ⋮ (top right) → Allow restricted settings**, then try again.
+### Install on macOS
 
----
+Drag Anchor from the DMG into **Applications**. The app is not notarised, so the first launch is blocked. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
 
-## 💻 Install on macOS
+```bash
+xattr -dr com.apple.quarantine /Applications/Anchor.app
+```
 
-1. Download **[Anchor-macOS.dmg](https://github.com/ronak-kumar-sing/anchor/releases/latest/download/Anchor-macOS.dmg)** and double-click it.
-2. Drag **Anchor** onto the **Applications** folder.
-3. The first time you open it, macOS will say *"Anchor can't be opened because Apple cannot check it for malicious software"*. This is normal for apps distributed outside the App Store. To open it:
-   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Anchor message. Confirm with your password.
-   - **Or** in Terminal run:
-     ```bash
-     xattr -dr com.apple.quarantine /Applications/Anchor.app
-     ```
-4. Open Anchor from Applications or Launchpad. You only need to do step 3 once.
+## Set up integrations (all optional)
 
----
+The core app works without any key. Enter these in **Settings**:
 
-## ⚙️ First-time setup (optional integrations)
+| Feature | What to enter |
+|---|---|
+| Todoist sync | An API token from Todoist → Settings → Integrations → Developer |
+| Gemini coach | A key from [Google AI Studio](https://aistudio.google.com/app/apikey) |
+| Offline coach | Nothing. Tap **Open Chat** on the coach card to download a model |
+| Phone and computer sync | The same **Sync Key** on both devices, then turn on **Auto-Sync** or press **Sync Everything Now** |
 
-Everything works offline out of the box. To unlock more, open **Settings** in the app:
+## Build from source
 
-| Feature | What to enter | Where to get it |
-|---|---|---|
-| Task sync with Todoist | **Todoist API Token** | Todoist → Settings → Integrations → Developer |
-| Cloud AI coach | **Gemini API Key** | [Google AI Studio](https://aistudio.google.com/app/apikey) (free tier available) |
-| Offline AI coach | Nothing; tap **Open Chat** on the AI Daily Coach card to download a small on-device model | n/a |
-| Sync between your phone & Mac | **Cloud Sync → Sync Key** | Each install generates its own private key. Copy the key from one device and paste it into the other to link them. **Never share your Sync Key**: anyone with it can read your synced data. |
-
----
-
-## ✨ Features
-
-- **Morning Brief**: daily cockpit with focus tasks, weather, check-in and AI coach
-- **Independence Clock**: countdown to your target date (graduation, placement, etc.)
-- **Screen Mirror**: honest, always-visible screen-time tracking
-- **Focus Guard / SmarterPhone**: block distracting apps, grayscale mode, minimal launcher
-- **Task Command Center**: tasks and subtasks with Todoist two-way sync
-- **Life Progress Board**: streaks, journal and weekly trends
-- **Placement Tracker**: track applications and prep topics
-- **WhatsApp Digest**: surfaces deadlines and notices from noisy groups
-- **AI Daily Coach**: Gemini (cloud) or a fully offline on-device model
-- **Home-screen widgets** (Android): streak and today's tasks
-
----
-
-## 🛠️ Build from source
-
-### Prerequisites
-- [Flutter](https://docs.flutter.dev/get-started/install) **3.50+** (Dart 3.12+). Check with `flutter doctor`.
-- **Android:** [Android Studio](https://developer.android.com/studio) with Android SDK and an emulator or a phone with USB debugging
-- **macOS:** Xcode 16+ and CocoaPods (`brew install cocoapods`)
-
-### Run it
+You need [Flutter 3.44.1](https://docs.flutter.dev/get-started/install) (the version CI uses). Android builds also need the Android SDK and Java 17. macOS builds need Xcode and CocoaPods.
 
 ```bash
 git clone https://github.com/ronak-kumar-sing/anchor.git
-cd anchor/anchor          # the Flutter app lives in this sub-folder
-flutter pub get
-flutter run               # pick a device when asked
+cd anchor/anchor                  # the Flutter app is in this sub-folder
+flutter pub get --enforce-lockfile
+flutter run                       # pick a device
 ```
 
-**In Android Studio:** *File → Open* → select the `anchor/anchor` folder → wait for Gradle sync → pick your emulator or phone from the device dropdown → press ▶ **Run**.
-
-### Build installers
+Release builds:
 
 ```bash
-# Android APK  → build/app/outputs/flutter-apk/app-release.apk
-flutter build apk --release
-
-# macOS app    → build/macos/Build/Products/Release/Anchor.app
-flutter build macos --release
-
-# macOS DMG (drag-to-Applications)
-mkdir -p dmg && cp -R build/macos/Build/Products/Release/Anchor.app dmg/ && ln -s /Applications dmg/Applications
-hdiutil create -volname Anchor -srcfolder dmg -ov -format UDZO Anchor-macOS.dmg
-
-# Windows / Linux / Web (build on that OS)
-flutter build windows --release
-flutter build linux --release
-flutter build web --release
+flutter build apk --release       # build/app/outputs/flutter-apk/app-release.apk
+flutter build macos --release     # build/macos/Build/Products/Release/Anchor.app
+flutter build web --release       # build/web
+flutter build windows --release   # on Windows
+flutter build linux --release     # on Linux
 ```
 
-**Android release signing:** create `anchor/android/key.properties` (it's gitignored):
+To sign Android releases, create `anchor/android/key.properties` (ignored by Git). Without it, release builds use the debug key.
+
 ```properties
-storePassword=<password>
-keyPassword=<password>
-keyAlias=<alias>
+storePassword=your_store_password
+keyPassword=your_key_password
+keyAlias=your_key_alias
 storeFile=/absolute/path/to/your-release-key.jks
 ```
-If this file is missing, release builds are signed with the debug key so they still build and install.
 
-### Project layout
+### Environment variables
+
+All of them are optional. Copy [`anchor/.env.example`](anchor/.env.example) to `anchor/.env` and fill in what you need. The desktop app reads `.env` from the folder it is started in and uses it only for settings that are still empty. On any native build, **Settings → Load .env** can import most values from a file you pick.
+
+| Variable | Example | Used for |
+|---|---|---|
+| `TODOIST_API_TOKEN` | `your_todoist_api_token` | Todoist sync |
+| `GEMINI_API_KEY` | `your_gemini_api_key` | Gemini coach |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model name (Load .env only) |
+| `USER_NAME` | `Your Name` | Greeting |
+| `WEATHER_CITY` | `Ludhiana` | Weather card |
+| `INDEPENDENCE_LABEL`, `INDEPENDENCE_DATE` | `Graduation`, `2027-06-30` | Countdown (Load .env only) |
+| `DISTRACTION_LIMIT_MINUTES` | `120` | Daily limit (Load .env only) |
+| `ANCHOR_CLOUD_URL` | `https://your-backend.vercel.app` | Your own sync backend |
+| `ANCHOR_SYNC_KEY` | a random string of 16+ characters | Fixed sync key |
+
+## Browser extension
+
+The extension blocks distracting sites and turns sites grayscale. It talks to the desktop app on `127.0.0.1:8765`.
+
+1. Start the desktop app.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the `extension/` folder.
+
+## WhatsApp bridge (desktop)
+
+The Android app reads group notifications directly. On desktop, a local bridge links to WhatsApp as a companion device. It needs Node 18+ and only listens on `127.0.0.1:3847`. It uses the unofficial [Baileys](https://github.com/WhiskeySockets/Baileys) library, so WhatsApp may restrict accounts that use it.
+
+```bash
+cd anchor/whatsapp-bridge
+npm ci
+npm start
+```
+
+## Sync backend
+
+`backend/` holds three Vercel functions: `/api/sync`, `/api/health` and `/api/version`. The app points to a hosted copy by default. To run your own:
+
+1. Create a Vercel project with `backend/` as its root directory.
+2. Add an Upstash Redis store (`KV_REST_API_URL` and `KV_REST_API_TOKEN`, or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`), or a Vercel Blob store (`BLOB_READ_WRITE_TOKEN`). Without one, data is kept in memory and lost on restart.
+3. Put your deployment's URL in **Settings → Cloud Sync → Cloud Backend URL**.
+
+## Tests
+
+```bash
+# Flutter app. The sync tests start the real backend code, so install it first.
+cd backend && npm ci
+cd ../anchor
+flutter pub get --enforce-lockfile
+flutter analyze --no-fatal-infos
+flutter test
+
+# Backend and WhatsApp bridge
+cd ../backend && npm test
+cd ../anchor/whatsapp-bridge && npm ci && npm test
+```
+
+On Linux, `flutter test` also needs the SQLite development package (`libsqlite3-dev`). CI runs these checks, a web build and an Android debug build on every push.
+
+## Privacy and limitations
+
+- No accounts, ads or analytics. Data lives in a database on your device.
+- **Cloud sync is off until you turn it on.** It sends tasks, progress, journal, placements and settings, including your Todoist and Gemini keys. The server encrypts them with a key derived from your Sync Key. This is **not end-to-end encryption**: the server sees the data while handling a request. Anyone with your Sync Key can read it, so do not share it.
+- The app also contacts Open-Meteo (weather), Google Fonts, Hugging Face (only to download the offline model), and Todoist or Gemini when you add a key.
+- The AI coach can change things in the app (for example, add a task) without asking first.
+- Chat history and WhatsApp digests are not synced.
+- Both devices should run the same version before you sync them.
+
+## Project layout
 
 ```
-anchor/          Flutter app (Android, iOS, macOS, Windows, Linux, Web)
-  lib/modules/   Feature modules (morning_brief, task_center, smarterphone, …)
-backend/         Vercel serverless API for encrypted cross-device sync
-extension/       Browser extension for desktop focus blocking
-docs/            Screenshots
-(gh-pages branch) Landing page at ronak-kumar-sing.github.io/anchor
+anchor/                   Flutter app
+  lib/modules/            Feature screens (morning_brief, task_center, smarterphone, ...)
+  lib/data/               Drift database and API clients
+  lib/core/services/      Sync, local server, focus tools
+  whatsapp-bridge/        Desktop WhatsApp bridge (Node)
+backend/                  Sync API (Vercel functions)
+extension/                Chrome extension (Manifest V3)
+docs/                     Screenshots
 ```
 
----
+The landing page lives on the `gh-pages` branch.
 
-## 🔒 Privacy
+## Contributing
 
-- No accounts, no ads, no third-party analytics.
-- Data lives in a local database on your device.
-- Cloud sync is optional. Synced data is stored encrypted on the server with a key derived from **your** Sync Key, which each install generates randomly.
-
----
-
-## 🤝 Contributing
-
-Issues and pull requests are welcome. Please open an issue first for big changes.
-
-If Anchor helps you, a ⭐ on the repo helps others find it!
+Issues and pull requests are welcome. Please open an issue first for large changes.
