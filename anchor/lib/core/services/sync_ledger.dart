@@ -110,6 +110,25 @@ class SyncLedger {
         );
   }
 
-  /// Forget everything, for when the app starts syncing with another workspace.
-  Future<void> clear() => _db.delete(_db.syncRecords).go();
+  /// Call at the start of every sync. Forgets everything when the URL or key
+  /// changed, so deletions recorded for one workspace never reach another. Doing
+  /// it here also drops what a sync that outlived the change wrote.
+  Future<void> useWorkspace(String url, String key) async {
+    final id = sha256.convert(utf8.encode('$url\n$key')).toString();
+    final marker = await entries(_workspaceMarker);
+    if (marker['current']?.contentHash == id) return;
+    await _db.delete(_db.syncRecords).go();
+    await _db
+        .into(_db.syncRecords)
+        .insert(
+          SyncRecordsCompanion.insert(
+            collection: _workspaceMarker,
+            recordId: 'current',
+            contentHash: id,
+            updatedAtMs: 0,
+          ),
+        );
+  }
+
+  static const _workspaceMarker = '_workspace';
 }

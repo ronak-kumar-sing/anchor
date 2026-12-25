@@ -63,7 +63,7 @@ class AiControlService {
     final wantsBoost = _hasWord(lower, r'optimi[sz]\w*|boost\w*');
     final aboutPhone = _hasWord(
       lower,
-      'phone|device|ram|battery|bgmi|gaming|game mode|cache|storage',
+      'phone|device|ram|battery|bgmi|gaming|games?(?! plan)|cache|storage',
     );
     if (!wantsBoost || !aboutPhone) return null;
     if (_hasWord(lower, 'cache|storage')) return 'clean_cache';

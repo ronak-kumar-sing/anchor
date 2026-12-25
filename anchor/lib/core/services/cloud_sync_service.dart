@@ -245,11 +245,6 @@ class CloudSyncController extends Notifier<CloudSyncState> {
     // Refuse a bad key but still save the URL and auto-sync changes.
     final nextKey = keyError == null ? requestedKey : state.syncKey;
     final nextAuto = autoSyncEnabled ?? state.autoSyncEnabled;
-    // Deletions recorded for one workspace must not be sent to another.
-    if (nextKey != state.syncKey || nextUrl != state.backendUrl.trim()) {
-      await SyncLedger(ref.read(databaseProvider)).clear();
-    }
-
     await prefs.setString(_kBackendUrl, nextUrl);
     await prefs.setString(_kSyncKey, nextKey);
     await prefs.setBool(_kAutoSync, nextAuto);
@@ -455,6 +450,7 @@ class CloudSyncController extends Notifier<CloudSyncState> {
 
       // 1-4. Export synced records, noting what was edited or deleted here
       final ledger = SyncLedger(db);
+      await ledger.useWorkspace(cleanUrl, cleanKey);
       final records = await _exportRecords(db);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final deletions = <String, Map<String, int>>{};

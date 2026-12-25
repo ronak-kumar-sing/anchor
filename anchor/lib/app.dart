@@ -149,8 +149,9 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
     // Initialize local AI coordinator (scans installed GGUFs & probes Ollama).
     await ref.read(localAiServiceProvider).initialize();
 
+    // Read again: the user may have saved settings while the app was starting.
     await dao.updateSettings(settingsFromEnv(
-      settings,
+      await dao.getSettings(),
       todoistToken: EnvConfig.todoistApiToken,
       geminiKey: EnvConfig.geminiApiKey,
       userName: EnvConfig.userName,

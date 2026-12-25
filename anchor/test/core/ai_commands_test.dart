@@ -60,6 +60,8 @@ void main() {
     expect(preset('optimize my study plan'), isNull);
     expect(preset('optimize phone for bgmi'), 'bgmi_boost');
     expect(preset('boost battery'), 'focus_battery');
+    expect(preset('boost my game'), 'bgmi_boost');
+    expect(preset('optimize my game plan'), isNull);
     expect(preset('clear cache'), 'clean_cache');
   });
 

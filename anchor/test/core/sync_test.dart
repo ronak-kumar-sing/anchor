@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:anchor/core/services/cloud_sync_service.dart';
+import 'package:anchor/core/services/sync_ledger.dart';
 import 'package:anchor/data/local/database.dart';
 import 'package:anchor/data/local/local_ai_service.dart';
 import 'package:anchor/providers/api_provider.dart';
@@ -200,6 +201,26 @@ void main() {
     await mac.sync();
 
     expect((await mac.tasks()).keys, {'a', 'b'});
+  });
+
+  test('a sync that ends after a key change leaves no deletions', () async {
+    await shareTwoTasks();
+    const newKey = 'a-different-sync-key';
+    await phone.controller.updateConfig(syncKey: newKey);
+    await phone.sync();
+
+    await mac.db.delete(mac.db.tasks).delete((await mac.tasks())['a']!);
+    await mac.controller.updateConfig(syncKey: newKey);
+    // What a sync still running on the old key writes after the change.
+    await SyncLedger(mac.db).rememberDeleted(
+      'tasks',
+      'a',
+      DateTime.now().millisecondsSinceEpoch + 1000,
+    );
+    await mac.sync();
+    await phone.sync();
+
+    expect((await phone.tasks()).keys, {'a', 'b'});
   });
 
   test(
