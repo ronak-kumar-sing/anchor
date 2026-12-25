@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/utils/date_extensions.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/ai_control_service.dart';
 import '../../core/services/focus_guard_service.dart';
@@ -1475,7 +1476,7 @@ class _RetroDaysView extends ConsumerWidget {
                   children: tasks.take(8).map((t) {
                     final due = t.dueDate == null
                         ? '--'
-                        : '${t.dueDate!.difference(DateTime.now()).inDays}d';
+                        : '${calendarDaysBetween(DateTime.now(), t.dueDate!)}d';
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Row(

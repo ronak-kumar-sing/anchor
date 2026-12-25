@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../date_range.dart';
 import '../tables/task_table.dart';
 
 part 'task_dao.g.dart';
@@ -45,7 +46,7 @@ class TaskDao extends DatabaseAccessor<AnchorDatabase> with _$TaskDaoMixin {
     final end = start.add(const Duration(days: 1));
     return (select(tasks)
       ..where((t) => t.isCompleted.equals(false))
-      ..where((t) => t.dueDate.isBetweenValues(start, end))
+      ..where((t) => t.dueDate.isWithin(start, end))
       ..orderBy([
         (t) => OrderingTerm(expression: t.priority, mode: OrderingMode.asc),
       ]))
@@ -72,7 +73,7 @@ class TaskDao extends DatabaseAccessor<AnchorDatabase> with _$TaskDaoMixin {
     final end = start.add(Duration(days: days));
     return (select(tasks)
       ..where((t) => t.isCompleted.equals(false))
-      ..where((t) => t.dueDate.isBetweenValues(start, end))
+      ..where((t) => t.dueDate.isWithin(start, end))
       ..orderBy([
         (t) => OrderingTerm(expression: t.priority, mode: OrderingMode.asc),
         (t) => OrderingTerm(expression: t.dueDate, mode: OrderingMode.asc),
@@ -110,7 +111,7 @@ class TaskDao extends DatabaseAccessor<AnchorDatabase> with _$TaskDaoMixin {
     return (update(tasks)..where((t) => t.id.equals(taskId)))
         .write(const TasksCompanion(
       isCompleted: Value(false),
-      completedAt: Value.absent(),
+      completedAt: Value(null),
     ));
   }
 

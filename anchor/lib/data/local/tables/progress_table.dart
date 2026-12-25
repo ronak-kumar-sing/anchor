@@ -23,8 +23,9 @@ class ProgressDimensions extends Table {
   /// Order in the UI.
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 
-  /// When created.
-  DateTimeColumn get createdAt => dateTime().withDefault(Constant(DateTime.now()))();
+  /// When created. `clientDefault` runs per row; a `Constant` would stamp every
+  /// row with the time the table was created.
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
 
   @override
   Set<Column> get primaryKey => {id};

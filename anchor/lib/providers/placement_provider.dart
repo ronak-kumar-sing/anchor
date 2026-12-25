@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/local/database.dart';
 import '../data/local/daos/placement_dao.dart';
@@ -48,17 +50,26 @@ final placementFilterProvider = StateNotifierProvider<PlacementFilterNotifier, P
 
 class PlacementNotifier extends StateNotifier<AsyncValue<List<PlacementApplication>>> {
   final PlacementDao _dao;
+  StreamSubscription<List<PlacementApplication>>? _subscription;
 
   PlacementNotifier(this._dao) : super(const AsyncValue.loading()) {
     _init();
   }
 
   void _init() {
-    _dao.watchAllApplications().listen((apps) {
+    _subscription = _dao.watchAllApplications().listen((apps) {
       state = AsyncValue.data(apps);
     }, onError: (err, stack) {
       state = AsyncValue.error(err, stack);
     });
+  }
+
+  /// Without this, every sync left one more listener behind on a notifier that
+  /// had already been thrown away.
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 
   Future<void> refresh() async {

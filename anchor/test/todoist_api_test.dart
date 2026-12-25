@@ -1,49 +1,80 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:anchor/data/remote/todoist_api.dart';
 
-/// Standalone test for Todoist API integration.
-/// Run with: dart test/test_todoist_api.dart
-void main() async {
-  print('═' * 60);
-  print('TODOIST API TEST');
-  print('═' * 60);
+/// Answers requests from [reply] and records them, so no test calls Todoist.
+class _FakeTodoist implements HttpClientAdapter {
+  _FakeTodoist(this.reply);
 
-  final api = TodoistApi();
+  final (int, Object) Function(RequestOptions) reply;
+  final requests = <RequestOptions>[];
 
-  // Set the token from .env
-  const token = 'be425c09ad6c2fca2515632369d1f247200f04f2';
-  api.setToken(token);
-
-  print('\n1. Testing authentication...');
-  print('   Token set: ${api.isAuthenticated}');
-
-  print('\n2. Fetching projects...');
-  final projects = await api.getProjects();
-  print('   Found ${projects.length} projects:');
-  for (final p in projects) {
-    print('   • ${p['name']} (ID: ${p['id']})');
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final (status, body) = reply(options);
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
   }
 
-  print('\n3. Fetching labels...');
-  final labels = await api.getLabels();
-  print('   Found ${labels.length} labels:');
-  for (final l in labels) {
-    print('   • ${l['name']}');
-  }
+  @override
+  void close({bool force = false}) {}
+}
 
-  print('\n4. Fetching active tasks...');
-  final tasks = await api.getTasks();
-  print('   Found ${tasks.length} active tasks:');
-  for (final t in tasks) {
-    print('   • ${t.title} [${t.priorityLabel}]${t.dueDate != null ? ' (Due: ${t.dueDate!.toIso8601String().split('T').first})' : ''}');
-  }
+TodoistApi _api(_FakeTodoist server) {
+  final dio = Dio(BaseOptions(baseUrl: 'https://todoist.invalid/api/v1'))
+    ..httpClientAdapter = server;
+  return TodoistApi(dio: dio)..setToken('test-token');
+}
 
-  print('\n5. Fetching tasks by project...');
-  if (projects.isNotEmpty) {
-    final projectTasks = await api.getTasksByProject(projects.first['id'].toString());
-    print('   Found ${projectTasks.length} tasks in "${projects.first['name']}"');
-  }
+void main() {
+  test('reads every page of tasks, sending the token', () async {
+    final server = _FakeTodoist((request) {
+      final secondPage = request.queryParameters['cursor'] == 'next';
+      return (
+        200,
+        {
+          'results': [
+            {
+              'id': secondPage ? '2' : '1',
+              'content': secondPage ? 'Second' : 'First',
+              'priority': 4,
+            },
+          ],
+          'next_cursor': secondPage ? null : 'next',
+        },
+      );
+    });
 
-  print('\n' + '═' * 60);
-  print('TEST COMPLETE');
-  print('═' * 60);
+    final (ok, tasks) = await _api(server).getTasksWithStatus();
+
+    expect(ok, isTrue);
+    expect(tasks.map((t) => t.title), ['First', 'Second']);
+    // Todoist's 4 is the urgent level, which Anchor calls 1.
+    expect(tasks.first.priority, 1);
+    expect(server.requests, hasLength(2));
+    expect(server.requests.first.headers['Authorization'], 'Bearer test-token');
+  });
+
+  test('a refused token is reported, not treated as an empty list', () async {
+    final api = _api(_FakeTodoist((_) => (401, {'error': 'Unauthorized'})));
+
+    final (ok, message) = await api.testConnectionWithDetails();
+    expect(ok, isFalse);
+    expect(message, startsWith('Unauthorized'));
+    expect((await api.getTasksWithStatus()).$1, isFalse);
+  });
 }

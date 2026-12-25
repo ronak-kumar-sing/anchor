@@ -87,11 +87,12 @@ class ThinkTagStreamFilter {
 
 /// Unified coordinator for on-device GGUF models (llamadart) and local Ollama servers.
 class LocalAiService extends ChangeNotifier {
-  static const _kModeKey = 'anchor_ai_mode';
+  // Public because cloud sync copies these settings between devices.
+  static const modePrefsKey = 'anchor_ai_mode';
   static const _kOnDeviceModelIdKey = 'anchor_local_model_id';
   static const _kCustomModelPathKey = 'anchor_local_custom_path';
-  static const _kOllamaUrlKey = 'anchor_ollama_url';
-  static const _kOllamaModelKey = 'anchor_ollama_model';
+  static const ollamaUrlPrefsKey = 'anchor_ollama_url';
+  static const ollamaModelPrefsKey = 'anchor_ollama_model';
   static const _kOllamaCtxSize = 1536;
   static const _kOllamaKeepAlive = '15m';
 
@@ -240,17 +241,17 @@ class LocalAiService extends ChangeNotifier {
 
   Future<void> reloadFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    _mode = AiProviderMode.fromKey(prefs.getString(_kModeKey));
+    _mode = AiProviderMode.fromKey(prefs.getString(modePrefsKey));
     _selectedModelId =
         prefs.getString(_kOnDeviceModelIdKey) ?? kLocalGgufPresets.first.id;
     _customModelPath = prefs.getString(_kCustomModelPathKey);
-    final savedUrl = prefs.getString(_kOllamaUrlKey);
+    final savedUrl = prefs.getString(ollamaUrlPrefsKey);
     if (savedUrl != null && savedUrl.trim().isNotEmpty) {
       _ollamaUrl = _normalizeBaseUrl(savedUrl);
     } else {
       _ollamaUrl = defaultOllamaEndpoint();
     }
-    final savedOllamaModel = prefs.getString(_kOllamaModelKey);
+    final savedOllamaModel = prefs.getString(ollamaModelPrefsKey);
     if (savedOllamaModel != null && savedOllamaModel.trim().isNotEmpty) {
       _ollamaModel = savedOllamaModel.trim();
     }
@@ -287,7 +288,7 @@ class LocalAiService extends ChangeNotifier {
   Future<void> setMode(AiProviderMode newMode) async {
     _mode = newMode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kModeKey, newMode.storageKey);
+    await prefs.setString(modePrefsKey, newMode.storageKey);
     _lastError = null;
     notifyListeners();
   }
@@ -321,8 +322,8 @@ class LocalAiService extends ChangeNotifier {
       _ollamaModel = model.trim();
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kOllamaUrlKey, _ollamaUrl);
-    await prefs.setString(_kOllamaModelKey, _ollamaModel);
+    await prefs.setString(ollamaUrlPrefsKey, _ollamaUrl);
+    await prefs.setString(ollamaModelPrefsKey, _ollamaModel);
     notifyListeners();
   }
 

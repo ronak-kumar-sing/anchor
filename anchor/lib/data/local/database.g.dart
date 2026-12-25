@@ -161,7 +161,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: Constant(DateTime.now()),
+    clientDefault: () => DateTime.now(),
   );
   static const VerificationMeta _isRecurringMeta = const VerificationMeta(
     'isRecurring',
@@ -305,10 +305,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     if (data.containsKey('parent_id')) {
       context.handle(
         _parentIdMeta,
-        parentId.isAcceptableOrUnknown(
-          data['parent_id']!,
-          _parentIdMeta,
-        ),
+        parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
       );
     }
     if (data.containsKey('todoist_parent_id')) {
@@ -323,10 +320,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     if (data.containsKey('sort_order')) {
       context.handle(
         _sortOrderMeta,
-        sortOrder.isAcceptableOrUnknown(
-          data['sort_order']!,
-          _sortOrderMeta,
-        ),
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
     if (data.containsKey('is_completed')) {
@@ -514,6 +508,9 @@ class Task extends DataClass implements Insertable<Task> {
   final DateTime? completedAt;
 
   /// When the task was created.
+  ///
+  /// A client default, so each row gets its own insert time. The previous SQL
+  /// default (`Constant(DateTime.now())`) froze the time the table was created.
   final DateTime createdAt;
 
   /// Whether this task is a recurring habit.
@@ -650,7 +647,7 @@ class Task extends DataClass implements Insertable<Task> {
       todoistProjectId: serializer.fromJson<String?>(json['todoistProjectId']),
       parentId: serializer.fromJson<String?>(json['parentId']),
       todoistParentId: serializer.fromJson<String?>(json['todoistParentId']),
-      sortOrder: serializer.fromJson<int?>(json['sortOrder']) ?? 0,
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isCompleted: serializer.fromJson<bool>(json['isCompleted']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -2251,7 +2248,7 @@ class $ProgressDimensionsTable extends ProgressDimensions
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
-    defaultValue: Constant(DateTime.now()),
+    clientDefault: () => DateTime.now(),
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -2404,7 +2401,8 @@ class ProgressDimension extends DataClass
   /// Order in the UI.
   final int sortOrder;
 
-  /// When created.
+  /// When created. `clientDefault` runs per row; a `Constant` would stamp every
+  /// row with the time the table was created.
   final DateTime createdAt;
   const ProgressDimension({
     required this.id,
@@ -7318,6 +7316,392 @@ class PlacementsCompanion extends UpdateCompanion<PlacementApplication> {
   }
 }
 
+class $SyncRecordsTable extends SyncRecords
+    with TableInfo<$SyncRecordsTable, SyncRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _collectionMeta = const VerificationMeta(
+    'collection',
+  );
+  @override
+  late final GeneratedColumn<String> collection = GeneratedColumn<String>(
+    'collection',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordIdMeta = const VerificationMeta(
+    'recordId',
+  );
+  @override
+  late final GeneratedColumn<String> recordId = GeneratedColumn<String>(
+    'record_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentHashMeta = const VerificationMeta(
+    'contentHash',
+  );
+  @override
+  late final GeneratedColumn<String> contentHash = GeneratedColumn<String>(
+    'content_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    collection,
+    recordId,
+    contentHash,
+    updatedAtMs,
+    deleted,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('collection')) {
+      context.handle(
+        _collectionMeta,
+        collection.isAcceptableOrUnknown(data['collection']!, _collectionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_collectionMeta);
+    }
+    if (data.containsKey('record_id')) {
+      context.handle(
+        _recordIdMeta,
+        recordId.isAcceptableOrUnknown(data['record_id']!, _recordIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordIdMeta);
+    }
+    if (data.containsKey('content_hash')) {
+      context.handle(
+        _contentHashMeta,
+        contentHash.isAcceptableOrUnknown(
+          data['content_hash']!,
+          _contentHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contentHashMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {collection, recordId};
+  @override
+  SyncRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncRecord(
+      collection: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}collection'],
+      )!,
+      recordId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}record_id'],
+      )!,
+      contentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_hash'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncRecordsTable createAlias(String alias) {
+    return $SyncRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class SyncRecord extends DataClass implements Insertable<SyncRecord> {
+  /// Workspace collection name, such as `tasks`.
+  final String collection;
+  final String recordId;
+
+  /// Hash of the record's content, used to notice edits.
+  final String contentHash;
+
+  /// When the record was last changed or deleted.
+  final int updatedAtMs;
+  final bool deleted;
+  const SyncRecord({
+    required this.collection,
+    required this.recordId,
+    required this.contentHash,
+    required this.updatedAtMs,
+    required this.deleted,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['collection'] = Variable<String>(collection);
+    map['record_id'] = Variable<String>(recordId);
+    map['content_hash'] = Variable<String>(contentHash);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    map['deleted'] = Variable<bool>(deleted);
+    return map;
+  }
+
+  SyncRecordsCompanion toCompanion(bool nullToAbsent) {
+    return SyncRecordsCompanion(
+      collection: Value(collection),
+      recordId: Value(recordId),
+      contentHash: Value(contentHash),
+      updatedAtMs: Value(updatedAtMs),
+      deleted: Value(deleted),
+    );
+  }
+
+  factory SyncRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncRecord(
+      collection: serializer.fromJson<String>(json['collection']),
+      recordId: serializer.fromJson<String>(json['recordId']),
+      contentHash: serializer.fromJson<String>(json['contentHash']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'collection': serializer.toJson<String>(collection),
+      'recordId': serializer.toJson<String>(recordId),
+      'contentHash': serializer.toJson<String>(contentHash),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+      'deleted': serializer.toJson<bool>(deleted),
+    };
+  }
+
+  SyncRecord copyWith({
+    String? collection,
+    String? recordId,
+    String? contentHash,
+    int? updatedAtMs,
+    bool? deleted,
+  }) => SyncRecord(
+    collection: collection ?? this.collection,
+    recordId: recordId ?? this.recordId,
+    contentHash: contentHash ?? this.contentHash,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    deleted: deleted ?? this.deleted,
+  );
+  SyncRecord copyWithCompanion(SyncRecordsCompanion data) {
+    return SyncRecord(
+      collection: data.collection.present
+          ? data.collection.value
+          : this.collection,
+      recordId: data.recordId.present ? data.recordId.value : this.recordId,
+      contentHash: data.contentHash.present
+          ? data.contentHash.value
+          : this.contentHash,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncRecord(')
+          ..write('collection: $collection, ')
+          ..write('recordId: $recordId, ')
+          ..write('contentHash: $contentHash, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('deleted: $deleted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(collection, recordId, contentHash, updatedAtMs, deleted);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncRecord &&
+          other.collection == this.collection &&
+          other.recordId == this.recordId &&
+          other.contentHash == this.contentHash &&
+          other.updatedAtMs == this.updatedAtMs &&
+          other.deleted == this.deleted);
+}
+
+class SyncRecordsCompanion extends UpdateCompanion<SyncRecord> {
+  final Value<String> collection;
+  final Value<String> recordId;
+  final Value<String> contentHash;
+  final Value<int> updatedAtMs;
+  final Value<bool> deleted;
+  final Value<int> rowid;
+  const SyncRecordsCompanion({
+    this.collection = const Value.absent(),
+    this.recordId = const Value.absent(),
+    this.contentHash = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncRecordsCompanion.insert({
+    required String collection,
+    required String recordId,
+    required String contentHash,
+    required int updatedAtMs,
+    this.deleted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : collection = Value(collection),
+       recordId = Value(recordId),
+       contentHash = Value(contentHash),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<SyncRecord> custom({
+    Expression<String>? collection,
+    Expression<String>? recordId,
+    Expression<String>? contentHash,
+    Expression<int>? updatedAtMs,
+    Expression<bool>? deleted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (collection != null) 'collection': collection,
+      if (recordId != null) 'record_id': recordId,
+      if (contentHash != null) 'content_hash': contentHash,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (deleted != null) 'deleted': deleted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncRecordsCompanion copyWith({
+    Value<String>? collection,
+    Value<String>? recordId,
+    Value<String>? contentHash,
+    Value<int>? updatedAtMs,
+    Value<bool>? deleted,
+    Value<int>? rowid,
+  }) {
+    return SyncRecordsCompanion(
+      collection: collection ?? this.collection,
+      recordId: recordId ?? this.recordId,
+      contentHash: contentHash ?? this.contentHash,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      deleted: deleted ?? this.deleted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (collection.present) {
+      map['collection'] = Variable<String>(collection.value);
+    }
+    if (recordId.present) {
+      map['record_id'] = Variable<String>(recordId.value);
+    }
+    if (contentHash.present) {
+      map['content_hash'] = Variable<String>(contentHash.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncRecordsCompanion(')
+          ..write('collection: $collection, ')
+          ..write('recordId: $recordId, ')
+          ..write('contentHash: $contentHash, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('deleted: $deleted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AnchorDatabase extends GeneratedDatabase {
   _$AnchorDatabase(QueryExecutor e) : super(e);
   $AnchorDatabaseManager get managers => $AnchorDatabaseManager(this);
@@ -7338,6 +7722,7 @@ abstract class _$AnchorDatabase extends GeneratedDatabase {
   late final $WhatsappRawMessagesTable whatsappRawMessages =
       $WhatsappRawMessagesTable(this);
   late final $PlacementsTable placements = $PlacementsTable(this);
+  late final $SyncRecordsTable syncRecords = $SyncRecordsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7355,6 +7740,7 @@ abstract class _$AnchorDatabase extends GeneratedDatabase {
     whatsappGroups,
     whatsappRawMessages,
     placements,
+    syncRecords,
   ];
 }
 
@@ -7642,20 +8028,16 @@ class $$TasksTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get parentId => $composableBuilder(
-    column: $table.parentId,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get parentId =>
+      $composableBuilder(column: $table.parentId, builder: (column) => column);
 
   GeneratedColumn<String> get todoistParentId => $composableBuilder(
     column: $table.todoistParentId,
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get sortOrder => $composableBuilder(
-    column: $table.sortOrder,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
   GeneratedColumn<bool> get isCompleted => $composableBuilder(
     column: $table.isCompleted,
@@ -10886,6 +11268,212 @@ typedef $$PlacementsTableProcessedTableManager =
       PlacementApplication,
       PrefetchHooks Function()
     >;
+typedef $$SyncRecordsTableCreateCompanionBuilder =
+    SyncRecordsCompanion Function({
+      required String collection,
+      required String recordId,
+      required String contentHash,
+      required int updatedAtMs,
+      Value<bool> deleted,
+      Value<int> rowid,
+    });
+typedef $$SyncRecordsTableUpdateCompanionBuilder =
+    SyncRecordsCompanion Function({
+      Value<String> collection,
+      Value<String> recordId,
+      Value<String> contentHash,
+      Value<int> updatedAtMs,
+      Value<bool> deleted,
+      Value<int> rowid,
+    });
+
+class $$SyncRecordsTableFilterComposer
+    extends Composer<_$AnchorDatabase, $SyncRecordsTable> {
+  $$SyncRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get collection => $composableBuilder(
+    column: $table.collection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordId => $composableBuilder(
+    column: $table.recordId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncRecordsTableOrderingComposer
+    extends Composer<_$AnchorDatabase, $SyncRecordsTable> {
+  $$SyncRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get collection => $composableBuilder(
+    column: $table.collection,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordId => $composableBuilder(
+    column: $table.recordId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncRecordsTableAnnotationComposer
+    extends Composer<_$AnchorDatabase, $SyncRecordsTable> {
+  $$SyncRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get collection => $composableBuilder(
+    column: $table.collection,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recordId =>
+      $composableBuilder(column: $table.recordId, builder: (column) => column);
+
+  GeneratedColumn<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+}
+
+class $$SyncRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AnchorDatabase,
+          $SyncRecordsTable,
+          SyncRecord,
+          $$SyncRecordsTableFilterComposer,
+          $$SyncRecordsTableOrderingComposer,
+          $$SyncRecordsTableAnnotationComposer,
+          $$SyncRecordsTableCreateCompanionBuilder,
+          $$SyncRecordsTableUpdateCompanionBuilder,
+          (
+            SyncRecord,
+            BaseReferences<_$AnchorDatabase, $SyncRecordsTable, SyncRecord>,
+          ),
+          SyncRecord,
+          PrefetchHooks Function()
+        > {
+  $$SyncRecordsTableTableManager(_$AnchorDatabase db, $SyncRecordsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncRecordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncRecordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncRecordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> collection = const Value.absent(),
+                Value<String> recordId = const Value.absent(),
+                Value<String> contentHash = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncRecordsCompanion(
+                collection: collection,
+                recordId: recordId,
+                contentHash: contentHash,
+                updatedAtMs: updatedAtMs,
+                deleted: deleted,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String collection,
+                required String recordId,
+                required String contentHash,
+                required int updatedAtMs,
+                Value<bool> deleted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncRecordsCompanion.insert(
+                collection: collection,
+                recordId: recordId,
+                contentHash: contentHash,
+                updatedAtMs: updatedAtMs,
+                deleted: deleted,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AnchorDatabase,
+      $SyncRecordsTable,
+      SyncRecord,
+      $$SyncRecordsTableFilterComposer,
+      $$SyncRecordsTableOrderingComposer,
+      $$SyncRecordsTableAnnotationComposer,
+      $$SyncRecordsTableCreateCompanionBuilder,
+      $$SyncRecordsTableUpdateCompanionBuilder,
+      (
+        SyncRecord,
+        BaseReferences<_$AnchorDatabase, $SyncRecordsTable, SyncRecord>,
+      ),
+      SyncRecord,
+      PrefetchHooks Function()
+    >;
 
 class $AnchorDatabaseManager {
   final _$AnchorDatabase _db;
@@ -10914,4 +11502,6 @@ class $AnchorDatabaseManager {
       $$WhatsappRawMessagesTableTableManager(_db, _db.whatsappRawMessages);
   $$PlacementsTableTableManager get placements =>
       $$PlacementsTableTableManager(_db, _db.placements);
+  $$SyncRecordsTableTableManager get syncRecords =>
+      $$SyncRecordsTableTableManager(_db, _db.syncRecords);
 }

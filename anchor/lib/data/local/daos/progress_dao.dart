@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../date_range.dart';
 import '../tables/progress_table.dart';
 
 part 'progress_dao.g.dart';
@@ -73,7 +74,7 @@ class ProgressDao extends DatabaseAccessor<AnchorDatabase> with _$ProgressDaoMix
     final weekEnd = weekStart.add(const Duration(days: 7));
     return (select(progressValues)
       ..where((v) => v.dimensionId.equals(dimensionId))
-      ..where((v) => v.date.isBetweenValues(weekStart, weekEnd)))
+      ..where((v) => v.date.isWithin(weekStart, weekEnd)))
         .get()
         .then((values) => values.fold<double>(0.0, (sum, v) => sum + v.value));
   }

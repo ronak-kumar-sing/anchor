@@ -12,7 +12,8 @@ import 'core/services/focus_guard_service.dart';
 import 'core/services/mcp_bridge_service.dart';
 import 'core/services/notification_feed_service.dart';
 import 'core/theme/app_theme.dart';
-import 'data/local/database.dart' show AppSettingsCompanion;
+import 'data/local/daos/settings_dao.dart';
+import 'data/local/database.dart' show AppSetting, AppSettingsCompanion;
 import 'features/streak/services/widget_sync_service.dart';
 import 'modules/smarterphone/launcher_service.dart';
 import 'modules/smarterphone/smarterphone_models.dart';
@@ -55,43 +56,81 @@ class AnchorApp extends ConsumerWidget {
         ? ColorFiltered(colorFilter: kGrayscaleColorFilter, child: child)
         : child;
 
-    return MaterialApp(
-      title: 'Anchor',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
-      home: permissionsAsync.when(
-        data: (granted) {
-          if (granted) {
-            return _ApiInitializer(
-              child: MaterialApp.router(
-                title: 'Anchor',
-                debugShowCheckedModeBanner: false,
-                theme: AppTheme.darkTheme,
-                routerConfig: appRouter,
-                builder: (context, child) =>
-                    applyNoColor(child ?? const SizedBox.shrink()),
-              ),
-            );
-          }
-          return applyNoColor(
-            PermissionsScreen(
-              onPermissionsGranted: () {
-                ref.invalidate(permissionsGrantedProvider);
-              },
-            ),
-          );
-        },
-        loading: () => applyNoColor(const _LoadingScreen()),
-        error: (e, s) => applyNoColor(
+    Widget permissions() => applyNoColor(
           PermissionsScreen(
             onPermissionsGranted: () {
               ref.invalidate(permissionsGrantedProvider);
             },
           ),
-        ),
+        );
+
+    // A single MaterialApp.router, so the URL the web app was opened with
+    // reaches GoRouter. An outer MaterialApp would replace it with '/'.
+    return MaterialApp.router(
+      title: 'Anchor',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      routerConfig: appRouter,
+      builder: (context, child) => permissionsAsync.when(
+        // _ApiInitializer stays outside applyNoColor so that switching
+        // grayscale on or off does not run the start-up work again.
+        data: (granted) => granted
+            ? _ApiInitializer(
+                child: applyNoColor(child ?? const SizedBox.shrink()),
+              )
+            : permissions(),
+        loading: () => applyNoColor(const _LoadingScreen()),
+        error: (e, s) => permissions(),
       ),
     );
   }
+}
+
+/// Values from `.env` for the settings that are still empty. What the user saved
+/// in the app is never overwritten.
+@visibleForTesting
+AppSettingsCompanion settingsFromEnv(
+  AppSetting saved, {
+  String? todoistToken,
+  String? geminiKey,
+  String? userName,
+  String? weatherCity,
+}) {
+  Value<String?> fill(String? current, String? fromEnv) =>
+      (current ?? '').isEmpty && (fromEnv ?? '').isNotEmpty
+          ? Value(fromEnv)
+          : const Value.absent();
+
+  return AppSettingsCompanion(
+    todoistApiToken: fill(saved.todoistApiToken, todoistToken),
+    geminiApiKey: fill(saved.geminiApiKey, geminiKey),
+    userName: fill(saved.userName, userName),
+    weatherCity: fill(saved.weatherCity, weatherCity),
+  );
+}
+
+/// Fills empty settings from `.env` and returns the result. One transaction, so a
+/// value saved at the same moment is not replaced.
+@visibleForTesting
+Future<AppSetting> loadSettingsWithEnv(
+  SettingsDao dao, {
+  String? todoistToken,
+  String? geminiKey,
+  String? userName,
+  String? weatherCity,
+}) {
+  return dao.transaction(() async {
+    await dao.updateSettings(
+      settingsFromEnv(
+        await dao.getSettings(),
+        todoistToken: todoistToken,
+        geminiKey: geminiKey,
+        userName: userName,
+        weatherCity: weatherCity,
+      ),
+    );
+    return dao.getSettings();
+  });
 }
 
 /// Initializes APIs from saved settings and starts notification listeners.
@@ -111,21 +150,29 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
   }
 
   Future<void> _initApis() async {
+    // The app can close during any await here, and ref is unusable after that.
     await EnvConfig.load();
+    if (!mounted) return;
 
-    final dao = ref.read(settingsDaoProvider);
-    final settings = await dao.getSettings();
+    // .env goes into the settings first, so everything below reads one source.
+    final settings = await loadSettingsWithEnv(
+      ref.read(settingsDaoProvider),
+      todoistToken: EnvConfig.todoistApiToken,
+      geminiKey: EnvConfig.geminiApiKey,
+      userName: EnvConfig.userName,
+      weatherCity: EnvConfig.weatherCity,
+    );
+    if (!mounted) return;
 
     final todoistApi = ref.read(todoistApiProvider);
     final geminiApi = ref.read(geminiApiProvider);
 
-    final todoistToken =
-        settings.todoistApiToken ?? EnvConfig.todoistApiToken ?? '';
+    final todoistToken = settings.todoistApiToken ?? '';
     if (todoistToken.isNotEmpty) {
       todoistApi.setToken(todoistToken);
     }
 
-    final geminiKey = settings.geminiApiKey ?? EnvConfig.geminiApiKey ?? '';
+    final geminiKey = settings.geminiApiKey ?? '';
     if (geminiKey.isNotEmpty) {
       geminiApi.setApiKey(geminiKey);
     }
@@ -134,18 +181,7 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
 
     // Initialize local AI coordinator (scans installed GGUFs & probes Ollama).
     await ref.read(localAiServiceProvider).initialize();
-
-    final needsSave = (settings.todoistApiToken == null ||
-            settings.todoistApiToken!.isEmpty) &&
-        EnvConfig.todoistApiToken != null;
-    if (needsSave) {
-      await dao.updateSettings(AppSettingsCompanion(
-        todoistApiToken: Value(EnvConfig.todoistApiToken ?? ''),
-        geminiApiKey: Value(EnvConfig.geminiApiKey ?? ''),
-        userName: Value(EnvConfig.userName ?? ''),
-        weatherCity: Value(EnvConfig.weatherCity ?? ''),
-      ));
-    }
+    if (!mounted) return;
 
     await ref.read(notificationFeedProvider.notifier).ensureListening();
     debugPrint('[App] Notification & WhatsApp Feed Initialized');
@@ -159,9 +195,10 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
     }
     final retroEnabled = prefs.getBool('sp_retro_mode') ?? false;
     final status = await LauncherService.instance.getSystemStatus();
+    if (!mounted) return;
     // Connect and sync Mac <-> Android data + API keys in background
     ref.read(cloudSyncProvider.notifier).syncNow(silent: true);
-    if (mounted && (retroEnabled || status.isDefaultLauncher)) {
+    if (retroEnabled || status.isDefaultLauncher) {
       appRouter.go(Routes.smarterPhone);
     }
   }

@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.1
+
+jobs:
+  app:
+    name: Flutter analyze, test and web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # The sync tests run the real backend handler.
+      - run: npm ci
+        working-directory: backend
+      - name: Install SQLite for the database tests
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: anchor
+      - run: flutter analyze --no-fatal-infos
+        working-directory: anchor
+      - run: flutter test
+        working-directory: anchor
+      - run: flutter build web --release
+        working-directory: anchor
+
+  android:
+    name: Android debug build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: anchor
+      - run: flutter build apk --debug
+        working-directory: anchor
+
+  node:
+    name: Backend and WhatsApp bridge tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        directory: [backend, anchor/whatsapp-bridge]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+        working-directory: ${{ matrix.directory }}
+      - run: npm test
+        working-directory: ${{ matrix.directory }}

@@ -42,7 +42,10 @@ class Tasks extends Table {
   DateTimeColumn get completedAt => dateTime().nullable()();
 
   /// When the task was created.
-  DateTimeColumn get createdAt => dateTime().withDefault(Constant(DateTime.now()))();
+  ///
+  /// A client default, so each row gets its own insert time. The previous SQL
+  /// default (`Constant(DateTime.now())`) froze the time the table was created.
+  DateTimeColumn get createdAt => dateTime().clientDefault(() => DateTime.now())();
 
   /// Whether this task is a recurring habit.
   BoolColumn get isRecurring => boolean().withDefault(const Constant(false))();

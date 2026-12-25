@@ -9,6 +9,7 @@ import 'app.dart';
 import 'core/constants/env_config.dart';
 import 'core/platform/native_bridge.dart';
 import 'core/services/background_service.dart';
+import 'core/utils/date_extensions.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:google_fonts/google_fonts.dart';
@@ -75,8 +76,8 @@ Future<void> _backgroundApplyWallpaper() async {
     final startDate  = startDateStr.isNotEmpty ? DateTime.parse(startDateStr) : DateTime.now();
     final now = DateTime.now();
 
-    final daysRemaining = targetDate.difference(now).inDays.clamp(0, 9999);
-    final totalDays     = targetDate.difference(startDate).inDays.clamp(1, 9999);
+    final daysRemaining = calendarDaysBetween(now, targetDate).clamp(0, 9999);
+    final totalDays     = calendarDaysBetween(startDate, targetDate).clamp(1, 9999);
     final bgColor       = Color(bgColorInt);
 
     // Build actual check-in + progress + completed-task streak data from the database.

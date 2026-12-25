@@ -57,6 +57,7 @@ linux/flutter/generated_plugins.cmake
 .env
 .env.*
 *.env
+!.env.example
 
 # Node.js / npm (root-only; whatsapp-bridge has its own tracked package.json)
 node_modules/
@@ -66,3 +67,9 @@ package-lock.json
 whatsapp-bridge/node_modules/
 whatsapp-bridge/auth_info_baileys/
 whatsapp-bridge/*.log
+
+# Release artifacts (uploaded to GitHub Releases, not committed)
+dist/
+
+# The app pins its dependencies.
+!pubspec.lock

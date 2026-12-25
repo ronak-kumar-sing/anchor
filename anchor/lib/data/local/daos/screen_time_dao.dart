@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../date_range.dart';
 import '../tables/screen_time_table.dart';
 
 part 'screen_time_dao.g.dart';
@@ -51,7 +52,7 @@ class ScreenTimeDao extends DatabaseAccessor<AnchorDatabase> with _$ScreenTimeDa
     final start = DateTime(now.year, now.month, now.day);
     final end = start.add(const Duration(days: 1));
     return (select(screenTimeSessions)
-      ..where((s) => s.date.isBetweenValues(start, end))
+      ..where((s) => s.date.isWithin(start, end))
       ..orderBy([(s) => OrderingTerm(expression: s.startTime)]))
         .get();
   }
