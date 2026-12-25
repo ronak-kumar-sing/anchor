@@ -150,7 +150,9 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
   }
 
   Future<void> _initApis() async {
+    // The app can close during any await here, and ref is unusable after that.
     await EnvConfig.load();
+    if (!mounted) return;
 
     // .env goes into the settings first, so everything below reads one source.
     final settings = await loadSettingsWithEnv(
@@ -160,6 +162,7 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
       userName: EnvConfig.userName,
       weatherCity: EnvConfig.weatherCity,
     );
+    if (!mounted) return;
 
     final todoistApi = ref.read(todoistApiProvider);
     final geminiApi = ref.read(geminiApiProvider);
@@ -178,6 +181,7 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
 
     // Initialize local AI coordinator (scans installed GGUFs & probes Ollama).
     await ref.read(localAiServiceProvider).initialize();
+    if (!mounted) return;
 
     await ref.read(notificationFeedProvider.notifier).ensureListening();
     debugPrint('[App] Notification & WhatsApp Feed Initialized');
@@ -191,9 +195,10 @@ class _ApiInitializerState extends ConsumerState<_ApiInitializer> {
     }
     final retroEnabled = prefs.getBool('sp_retro_mode') ?? false;
     final status = await LauncherService.instance.getSystemStatus();
+    if (!mounted) return;
     // Connect and sync Mac <-> Android data + API keys in background
     ref.read(cloudSyncProvider.notifier).syncNow(silent: true);
-    if (mounted && (retroEnabled || status.isDefaultLauncher)) {
+    if (retroEnabled || status.isDefaultLauncher) {
       appRouter.go(Routes.smarterPhone);
     }
   }
