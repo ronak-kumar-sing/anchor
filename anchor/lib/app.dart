@@ -55,40 +55,31 @@ class AnchorApp extends ConsumerWidget {
         ? ColorFiltered(colorFilter: kGrayscaleColorFilter, child: child)
         : child;
 
-    return MaterialApp(
-      title: 'Anchor',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
-      home: permissionsAsync.when(
-        data: (granted) {
-          if (granted) {
-            return _ApiInitializer(
-              child: MaterialApp.router(
-                title: 'Anchor',
-                debugShowCheckedModeBanner: false,
-                theme: AppTheme.darkTheme,
-                routerConfig: appRouter,
-                builder: (context, child) =>
-                    applyNoColor(child ?? const SizedBox.shrink()),
-              ),
-            );
-          }
-          return applyNoColor(
-            PermissionsScreen(
-              onPermissionsGranted: () {
-                ref.invalidate(permissionsGrantedProvider);
-              },
-            ),
-          );
-        },
-        loading: () => applyNoColor(const _LoadingScreen()),
-        error: (e, s) => applyNoColor(
+    Widget permissions() => applyNoColor(
           PermissionsScreen(
             onPermissionsGranted: () {
               ref.invalidate(permissionsGrantedProvider);
             },
           ),
-        ),
+        );
+
+    // A single MaterialApp.router, so the URL the web app was opened with
+    // reaches GoRouter. An outer MaterialApp would replace it with '/'.
+    return MaterialApp.router(
+      title: 'Anchor',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      routerConfig: appRouter,
+      builder: (context, child) => permissionsAsync.when(
+        // _ApiInitializer stays outside applyNoColor so that switching
+        // grayscale on or off does not run the start-up work again.
+        data: (granted) => granted
+            ? _ApiInitializer(
+                child: applyNoColor(child ?? const SizedBox.shrink()),
+              )
+            : permissions(),
+        loading: () => applyNoColor(const _LoadingScreen()),
+        error: (e, s) => permissions(),
       ),
     );
   }
