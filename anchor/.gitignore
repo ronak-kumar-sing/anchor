@@ -69,3 +69,6 @@ whatsapp-bridge/*.log
 
 # Release artifacts (uploaded to GitHub Releases, not committed)
 dist/
+
+# The app pins its dependencies.
+!pubspec.lock
