@@ -105,12 +105,12 @@ async function syncFromAnchor() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create('anchor_sync', { periodInMinutes: 0.25 });
+  chrome.alarms.create('anchor_sync', { periodInMinutes: 0.5 });
   syncFromAnchor();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  chrome.alarms.create('anchor_sync', { periodInMinutes: 0.25 });
+  chrome.alarms.create('anchor_sync', { periodInMinutes: 0.5 });
   syncFromAnchor();
 });
 

@@ -18,6 +18,7 @@ import '../../providers/sync_provider.dart';
 import '../../providers/task_provider.dart';
 import 'cloud_sync_service.dart';
 import 'focus_guard_service.dart';
+import 'local_request_guard.dart';
 import 'notification_feed_service.dart';
 import 'phone_optimizer_service.dart';
 
@@ -102,7 +103,12 @@ class McpBridgeState {
 /// Real Model Context Protocol (MCP) JSON-RPC 2.0 server & client + Google
 /// Gemini Android app bridge (`com.google.android.apps.bard`).
 class McpBridgeController extends Notifier<McpBridgeState> {
-  static const _kServerEnabled = 'mcp_server_enabled';
+  /// The on/off switch as the user last set it.
+  static const _kServerChoice = 'mcp_server_user_choice';
+
+  /// Older key. Auto-start also wrote `true` to it, so only a stored `false`
+  /// says anything about what the user wanted.
+  static const _kLegacyEnabled = 'mcp_server_enabled';
   static const _kServerPort = 'mcp_server_port';
   static const _kExternalUrl = 'mcp_external_url';
 
@@ -225,6 +231,19 @@ class McpBridgeController extends Notifier<McpBridgeState> {
     ),
   ];
 
+  /// Whether to start the server at launch. On Android every app on the phone
+  /// can reach a loopback port, so there it stays off until switched on.
+  @visibleForTesting
+  static bool shouldAutoStart(
+    SharedPreferences prefs, {
+    required bool isAndroid,
+  }) {
+    final choice = prefs.getBool(_kServerChoice);
+    if (choice != null) return choice;
+    if (prefs.getBool(_kLegacyEnabled) == false) return false;
+    return !isAndroid;
+  }
+
   @override
   McpBridgeState build() {
     ref.onDispose(() {
@@ -239,7 +258,6 @@ class McpBridgeController extends Notifier<McpBridgeState> {
     final prefs = await SharedPreferences.getInstance();
     final port = prefs.getInt(_kServerPort) ?? 8765;
     final extUrl = prefs.getString(_kExternalUrl) ?? 'http://127.0.0.1:8080/mcp';
-    final autoStart = prefs.getBool(_kServerEnabled) ?? true;
     final geminiInstalled = await LauncherService.instance.isGeminiInstalled();
 
     state = state.copyWith(
@@ -248,31 +266,43 @@ class McpBridgeController extends Notifier<McpBridgeState> {
       geminiAppInstalled: geminiInstalled,
     );
 
-    if (autoStart && !kIsWeb) {
-      await startServer(port: port);
+    if (!kIsWeb && shouldAutoStart(prefs, isAndroid: Platform.isAndroid)) {
+      await _listen(port);
     }
   }
 
-  /// Start Anchor's local MCP HTTP JSON-RPC 2.0 server (`http://127.0.0.1:8765/mcp`).
+  /// Start Anchor's local MCP HTTP JSON-RPC 2.0 server (`http://127.0.0.1:8765/mcp`)
+  /// because the user switched it on.
   Future<bool> startServer({int? port}) async {
     if (kIsWeb) return false;
-    final targetPort = port ?? state.serverPort;
-    await stopServer();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kServerChoice, true);
+    return _listen(port ?? state.serverPort);
+  }
+
+  /// Stop the server because the user switched it off.
+  Future<void> stopServer() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kServerChoice, false);
+    await _close();
+  }
+
+  Future<bool> _listen(int port) async {
+    await _close();
     try {
       final server = await HttpServer.bind(
         InternetAddress.loopbackIPv4,
-        targetPort,
+        port,
         shared: true,
       );
       _server = server;
       server.listen(_handleHttpRequest);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kServerEnabled, true);
-      await prefs.setInt(_kServerPort, targetPort);
+      await prefs.setInt(_kServerPort, port);
 
       state = state.copyWith(
         serverRunning: true,
-        serverPort: targetPort,
+        serverPort: port,
         clearServerError: true,
       );
       return true;
@@ -285,17 +315,29 @@ class McpBridgeController extends Notifier<McpBridgeState> {
     }
   }
 
-  Future<void> stopServer() async {
+  Future<void> _close() async {
     await _server?.close(force: true);
     _server = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kServerEnabled, false);
     state = state.copyWith(serverRunning: false);
   }
 
   Future<void> _handleHttpRequest(HttpRequest req) async {
     req.response.headers.set('Content-Type', 'application/json; charset=utf-8');
-    req.response.headers.set('Access-Control-Allow-Origin', '*');
+
+    final origin = req.headers.value('origin');
+    if (!isAllowedLocalRequest(
+      host: req.headers.value(HttpHeaders.hostHeader),
+      origin: origin,
+    )) {
+      req.response.statusCode = HttpStatus.forbidden;
+      req.response.write(jsonEncode({'error': 'Origin not allowed'}));
+      await req.response.close();
+      return;
+    }
+    if (origin != null) {
+      req.response.headers.set('Access-Control-Allow-Origin', origin);
+      req.response.headers.set('Vary', 'Origin');
+    }
     req.response.headers.set('Access-Control-Allow-Headers', 'Content-Type');
     req.response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
@@ -509,6 +551,8 @@ class McpBridgeController extends Notifier<McpBridgeState> {
 
       case 'complete_task':
         final kw = (args['keyword'] as String? ?? '').trim().toLowerCase();
+        // Every title contains '', which would complete whichever task is first.
+        if (kw.isEmpty) return {'error': 'keyword required'};
         final tasks = await ref.read(taskDaoProvider).getActiveTasks();
         for (final t in tasks) {
           if (t.title.toLowerCase().contains(kw)) {
